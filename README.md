@@ -85,6 +85,12 @@ You can deploy MediaCMS with ZopDay, on managed ZopCloud or in an AWS or GCP acc
 
 [![Deploy to ZopDay](https://zop.dev/deploytozopday-inkhard.svg)](https://zop.dev/zopday/app/deploy?image=mediacms/mediacms:latest&port=80&name=mediacms&utm_source=github&utm_medium=one_click&utm_content=mediacms)
 
+**Simafri**
+
+You can run MediaCMS on a Simafri managed VPS with the official Docker Compose setup, following our [step-by-step guide](https://www.simafri.com/en/guides/self-host-mediacms/) for HTTPS, encoding settings, backups and updates. Simafri handles the server's system updates, monitoring and encrypted nightly backups.
+
+[![Self-host on Simafri](https://www.simafri.com/assets/img/self-host-on-simafri.svg)](https://www.simafri.com/en/guides/self-host-mediacms/)
+
 ## Hardware considerations
 
 For a small to medium installation, with a few hours of video uploaded daily, and a few hundreds of active daily users viewing content, 4GB Ram / 2-4 CPUs as minimum is ok. For a larger installation with many hours of video uploaded daily, consider adding more CPUs and more Ram.
