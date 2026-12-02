@@ -1,5 +1,11 @@
 # Changelog
 
+## [9.7.1](https://github.com/mediacms-io/mediacms/compare/v9.7.0...v9.7.1) (2026-12-02)
+
+### Bug Fixes
+
+* detect videos with an embedded thumbnail as video, not audio ([#1653](https://github.com/mediacms-io/mediacms/issues/1653)) ([354b655](https://github.com/mediacms-io/mediacms/commit/354b655c9dfa67a7f1116b401db711f63fff5453))
+
 ## [9.7.0](https://github.com/mediacms-io/mediacms/compare/v9.6.1...v9.7.0) (2026-11-25)
 
 ### Features
