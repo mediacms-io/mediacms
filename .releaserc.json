@@ -74,6 +74,22 @@
               }
             ],
             "countMatches": true
+          },
+          {
+            "files": [
+              "cms/version.py"
+            ],
+            "from": "VERSION = \".*\"",
+            "to": "VERSION = \"${nextRelease.version}\"",
+            "results": [
+              {
+                "file": "cms/version.py",
+                "hasChanged": true,
+                "numMatches": 1,
+                "numReplacements": 1
+              }
+            ],
+            "countMatches": true
           }
         ]
       }
@@ -91,6 +107,7 @@
       {
         "assets": [
           "package.json",
+          "cms/version.py",
           "CHANGELOG.md"
         ],
         "message": "chore(release): ${nextRelease.version} [skip ci]\n\n${nextRelease.notes}"
