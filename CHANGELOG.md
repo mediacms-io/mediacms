@@ -1,5 +1,11 @@
 # Changelog
 
+## [9.8.2](https://github.com/mediacms-io/mediacms/compare/v9.8.1...v9.8.2) (2026-12-02)
+
+### Bug Fixes
+
+* playlist optimizations ([#1628](https://github.com/mediacms-io/mediacms/issues/1628)) ([823b555](https://github.com/mediacms-io/mediacms/commit/823b55561053a5903c967c0367c3f7b3054d7576))
+
 ## [9.8.1](https://github.com/mediacms-io/mediacms/compare/v9.8.0...v9.8.1) (2026-12-02)
 
 ### Bug Fixes
