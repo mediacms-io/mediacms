@@ -1,5 +1,11 @@
 # Changelog
 
+## [9.8.1](https://github.com/mediacms-io/mediacms/compare/v9.8.0...v9.8.1) (2026-12-02)
+
+### Bug Fixes
+
+* highlight the home sidebar link on the home page ([#1649](https://github.com/mediacms-io/mediacms/issues/1649)) ([deead90](https://github.com/mediacms-io/mediacms/commit/deead900835c3d6091528dbce3233cba0772c34c))
+
 ## [9.8.0](https://github.com/mediacms-io/mediacms/compare/v9.7.1...v9.8.0) (2026-12-02)
 
 ### Features
