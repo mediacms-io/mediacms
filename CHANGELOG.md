@@ -1,5 +1,15 @@
 # Changelog
 
+## [9.8.0](https://github.com/mediacms-io/mediacms/compare/v9.7.1...v9.8.0) (2026-12-02)
+
+### Features
+
+* issues identified by the migration milestone ([#1655](https://github.com/mediacms-io/mediacms/issues/1655)) ([b3e3d46](https://github.com/mediacms-io/mediacms/commit/b3e3d46d2dc87ee3f962d28e8b3f697d3cb28e7a))
+
+### Documentation
+
+* add Simafri to Commercial Hostings ([#1656](https://github.com/mediacms-io/mediacms/issues/1656)) ([787c864](https://github.com/mediacms-io/mediacms/commit/787c864806d31bcad52939562f6c5da52b8f218d))
+
 ## [9.7.1](https://github.com/mediacms-io/mediacms/compare/v9.7.0...v9.7.1) (2026-12-02)
 
 ### Bug Fixes
