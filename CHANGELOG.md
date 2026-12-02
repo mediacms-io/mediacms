@@ -1,5 +1,16 @@
 # Changelog
 
+## [9.8.3](https://github.com/mediacms-io/mediacms/compare/v9.8.2...v9.8.3) (2026-12-02)
+
+### Bug Fixes
+
+* improve media review logic to handle string inputs correctly ([#1633](https://github.com/mediacms-io/mediacms/issues/1633)) ([b87781a](https://github.com/mediacms-io/mediacms/commit/b87781a02d22f141e94b5ec29a2a647e2d9e783f))
+
+### Documentation
+
+* add AGENTS.md with guidance for AI coding agents ([#1620](https://github.com/mediacms-io/mediacms/issues/1620)) ([2f3ddbe](https://github.com/mediacms-io/mediacms/commit/2f3ddbe682e6c0443ffdea6b716c70b1349394d3))
+* AGENTS.md changes ([8680f0c](https://github.com/mediacms-io/mediacms/commit/8680f0c5e6120d1e34b5719f42267f74b9b28feb))
+
 ## [9.8.2](https://github.com/mediacms-io/mediacms/compare/v9.8.1...v9.8.2) (2026-12-02)
 
 ### Bug Fixes
