@@ -17,10 +17,10 @@ MediaCMS.url = {
     addMedia: "/upload",
     recordScreen: "/record_screen",
     /* Profile/account edit pages */
-    editProfile: {% if request.user.is_authenticated and user.edit_url %}"{{user.edit_url}}"{% else %}null{% endif %},
+    editProfile: {% if request.user.is_authenticated %}"{{ request.user.edit_url }}"{% else %}null{% endif %},
     {% if request.user.is_authenticated %}
     signout: "/accounts/logout/",
-    editChannel: "{{user.default_channel_edit_url}}",
+    editChannel: "{{request.user.default_channel_edit_url}}",
     changePassword: "/accounts/password/change/",
     /* Administration pages */
     {% if IS_MEDIACMS_ADMIN %}admin: '/{{DJANGO_ADMIN_URL}}',{% endif %}
