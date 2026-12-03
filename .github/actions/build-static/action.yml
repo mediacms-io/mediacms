@@ -1,0 +1,34 @@
+name: Build static assets
+description: Build the frontend and the frontend tools from source and write the output into static/
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 24
+
+    - name: Build video editor
+      shell: bash
+      working-directory: frontend-tools/video-editor
+      run: yarn install --frozen-lockfile && yarn build:django
+
+    - name: Build chapters editor
+      shell: bash
+      working-directory: frontend-tools/chapters-editor
+      run: yarn install --frozen-lockfile && yarn build:django
+
+    - name: Build video.js
+      shell: bash
+      working-directory: frontend-tools/video-js
+      run: yarn install --frozen-lockfile && yarn build:django
+
+    - name: Build frontend
+      shell: bash
+      working-directory: frontend
+      run: npm install && npm run dist
+
+    - name: Copy frontend build into static
+      shell: bash
+      run: cp -r frontend/dist/static/* static/

@@ -70,6 +70,30 @@ describe('utils/hooks', () => {
             unmount();
         });
 
+        test('Fills German {n} placeholders in the publish date', () => {
+            (window as any).REPLACEMENTS = {
+                'day ago': 'vor {n} Tag',
+                'days ago': 'vor {n} Tagen',
+                'week ago': 'vor {n} Woche',
+                'weeks ago': 'vor {n} Wochen',
+                'year ago': 'vor {n} Jahr',
+                'years ago': 'vor {n} Jahren',
+            };
+            const { container, unmount } = renderMediaItem(baseProps);
+            expect(container.querySelector('.item-date time')?.textContent).toBe('vor 2 Tagen');
+            unmount();
+
+            jest.setSystemTime(new Date('2024-01-09T00:00:00Z'));
+            const week = renderMediaItem(baseProps);
+            expect(week.container.querySelector('.item-date time')?.textContent).toBe('vor 1 Woche');
+            week.unmount();
+
+            jest.setSystemTime(new Date('2029-01-01T00:00:00Z'));
+            const years = renderMediaItem(baseProps);
+            expect(years.container.querySelector('.item-date time')?.textContent).toBe('vor 5 Jahren');
+            years.unmount();
+        });
+
         test('Accepts non string publish dates', () => {
             const date = new Date('2024-01-02T00:00:00Z');
             const { container, unmount } = renderMediaItem({ ...baseProps, publish_date: date });

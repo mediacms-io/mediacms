@@ -9,6 +9,10 @@ permissions:
   contents: write
   issues: write
 
+concurrency:
+  group: semantic-release
+  cancel-in-progress: false
+
 jobs:
   semantic-release:
     runs-on: ubuntu-latest
@@ -17,6 +21,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
           persist-credentials: false
 
@@ -29,6 +34,31 @@ jobs:
       # branch protection rule
       - name: Configure Git for SSH Push
         run: git remote set-url origin "git@github.com:${{ github.repository }}.git"
+
+      - name: Check whether static assets are behind their sources
+        id: static
+        run: |
+          last_build=$(git log -1 --format=%H -- static/js static/css static/video_js static/video_editor static/chapters_editor)
+          if git diff --quiet "$last_build" HEAD -- frontend frontend-tools; then
+            echo "stale=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build static assets
+        if: steps.static.outputs.stale == 'true'
+        uses: ./.github/actions/build-static
+
+      - name: Commit static assets
+        if: steps.static.outputs.stale == 'true'
+        run: |
+          git add static
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "chore(static): rebuild frontend assets [skip ci]"
+          git push origin HEAD:main
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
