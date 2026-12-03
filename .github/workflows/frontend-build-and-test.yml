@@ -40,3 +40,19 @@ jobs:
 
             - name: Build script
               run: npm run dist
+
+            - name: Reject built files in pull requests
+              if: github.event_name == 'pull_request'
+              working-directory: .
+              run: |
+                built=$(git diff --name-only HEAD^1 HEAD -- static | while read -r file; do
+                  case "$file" in
+                    static/video_js/*|static/video_editor/*|static/chapters_editor/*) echo "$file" ;;
+                    *) if [ -e "frontend/dist/$file" ]; then echo "$file"; fi ;;
+                  esac
+                done)
+                if [ -n "$built" ]; then
+                  echo "::error::Built files are generated on main after merge. Remove them from this pull request and change the sources in frontend/ or frontend-tools/ instead:"
+                  echo "$built"
+                  exit 1
+                fi
