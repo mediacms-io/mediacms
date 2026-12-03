@@ -27,7 +27,7 @@ runs:
     - name: Build frontend
       shell: bash
       working-directory: frontend
-      run: npm ci && npm run dist
+      run: npm install && npm run dist
 
     - name: Copy frontend build into static
       shell: bash
