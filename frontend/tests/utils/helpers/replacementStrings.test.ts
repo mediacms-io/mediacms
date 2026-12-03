@@ -1,4 +1,4 @@
-import { replaceString } from '../../../src/static/js/utils/helpers/replacementStrings';
+import { replaceString, formatTimeAgo } from '../../../src/static/js/utils/helpers/replacementStrings';
 
 declare global {
     interface Window {
@@ -62,6 +62,67 @@ describe('js/utils/helpers', () => {
                 window.REPLACEMENTS = { '.': 'DOT', '*': 'STAR', '[]': 'BRACKETS' };
                 const output = replaceString('a.*b[]c.');
                 expect(output).toBe('aDOTSTARbBRACKETScDOT');
+            });
+        });
+
+        describe('formatTimeAgo', () => {
+            const originalReplacements = window.REPLACEMENTS;
+
+            beforeEach(() => {
+                delete window.REPLACEMENTS;
+                jest.useFakeTimers();
+                jest.setSystemTime(new Date('2026-12-03T12:00:00Z'));
+            });
+
+            afterEach(() => {
+                jest.useRealTimers();
+                window.REPLACEMENTS = originalReplacements;
+            });
+
+            const ago = (ms: number) => formatTimeAgo(new Date(Date.now() - ms));
+            const day = 24 * 60 * 60 * 1000;
+
+            test('Fills a {n} placeholder for singular and plural units', () => {
+                window.REPLACEMENTS = {
+                    'week ago': 'vor {n} Woche',
+                    'weeks ago': 'vor {n} Wochen',
+                    'month ago': 'vor {n} Monat',
+                    'months ago': 'vor {n} Monaten',
+                    'year ago': 'vor {n} Jahr',
+                    'years ago': 'vor {n} Jahren',
+                    'day ago': 'vor {n} Tag',
+                    'days ago': 'vor {n} Tagen',
+                    'hour ago': 'vor {n} Stunde',
+                    'minute ago': 'vor {n} Minute',
+                    'second ago': 'vor {n} Sekunde',
+                    'seconds ago': 'vor {n} Sekunden',
+                };
+                expect(ago(8 * day)).toBe('vor 1 Woche');
+                expect(ago(65 * day)).toBe('vor 2 Monaten');
+                expect(ago(400 * day)).toBe('vor 1 Jahr');
+                expect(ago(Math.round(5.2 * 365 * day))).toBe('vor 5 Jahren');
+                expect(ago(1.2 * day)).toBe('vor 1 Tag');
+                expect(ago(3.2 * day)).toBe('vor 3 Tagen');
+            });
+
+            test('Leaves just now to replaceString', () => {
+                window.REPLACEMENTS = { 'just now': 'gerade eben' };
+                expect(ago(1000)).toBe('gerade eben');
+            });
+
+            test('Falls back to replaceString when the value has no {n}', () => {
+                window.REPLACEMENTS = { 'days ago': 'vor einigen Tagen' };
+                expect(ago(3.2 * day)).toBe('3 vor einigen Tagen');
+            });
+
+            test('Returns the English timeago text when REPLACEMENTS is undefined', () => {
+                delete window.REPLACEMENTS;
+                expect(ago(3.2 * day)).toBe('3 days ago');
+            });
+
+            test('Falls back to replaceString when the unit has no entry', () => {
+                window.REPLACEMENTS = { 'week ago': 'vor {n} Woche' };
+                expect(ago(3.2 * day)).toBe('3 days ago');
             });
         });
     });
