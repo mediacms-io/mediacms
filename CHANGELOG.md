@@ -1,5 +1,29 @@
 # Changelog
 
+## [9.8.8](https://github.com/mediacms-io/mediacms/compare/v9.8.7...v9.8.8) (2026-12-03)
+
+### Bug Fixes
+
+* show German relative dates without a stray leading number ([#1662](https://github.com/mediacms-io/mediacms/issues/1662)) ([4b18f71](https://github.com/mediacms-io/mediacms/commit/4b18f71d91efc2fd1707041bcd8d58bc6dce70bb))
+
+## [9.8.7](https://github.com/mediacms-io/mediacms/compare/v9.8.6...v9.8.7) (2026-12-03)
+
+### Bug Fixes
+
+* show a labeled delete button on the owner's playlist page ([#1650](https://github.com/mediacms-io/mediacms/issues/1650)) ([73599c9](https://github.com/mediacms-io/mediacms/commit/73599c9d9b96d4e03eabd6b1332a7900005bc557))
+
+## [9.8.6](https://github.com/mediacms-io/mediacms/compare/v9.8.5...v9.8.6) (2026-12-03)
+
+### Bug Fixes
+
+* **settings:** respect an overridden LOGS_DIR ([#1629](https://github.com/mediacms-io/mediacms/issues/1629)) ([5747d1a](https://github.com/mediacms-io/mediacms/commit/5747d1a15165cd59f09de5510dae32b94800fdee)), closes [#94](https://github.com/mediacms-io/mediacms/issues/94)
+
+## [9.8.5](https://github.com/mediacms-io/mediacms/compare/v9.8.4...v9.8.5) (2026-12-03)
+
+### Bug Fixes
+
+* [1/5] guard templates against missing media and user attributes ([#1646](https://github.com/mediacms-io/mediacms/issues/1646)) ([4b7b585](https://github.com/mediacms-io/mediacms/commit/4b7b5855ed42a024fd862b1eae60c401ae433523))
+
 ## [9.8.4](https://github.com/mediacms-io/mediacms/compare/v9.8.3...v9.8.4) (2026-12-03)
 
 ### Bug Fixes

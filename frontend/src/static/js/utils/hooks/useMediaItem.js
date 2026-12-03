@@ -1,5 +1,4 @@
 import React from 'react';
-import { format } from 'timeago.js';
 import { formatInnerLink } from '../helpers/';
 import { PageStore } from '../stores/';
 import {
@@ -11,7 +10,7 @@ import {
   MediaItemViewLink,
 } from '../../components/list-item/includes/items';
 import { useItem } from './useItem';
-import { replaceString } from '../../utils/helpers/';
+import { formatTimeAgo } from '../../utils/helpers/';
 
 export function itemClassname(defaultClassname, inheritedClassname, isActiveInPlaylistPlayback) {
   let classname = defaultClassname;
@@ -62,7 +61,7 @@ export function useMediaItem(props) {
       return null;
     }
 
-    const publishDate = replaceString(format(new Date(props.publish_date)));
+    const publishDate = formatTimeAgo(new Date(props.publish_date));
     const publishDateTime =
       'string' === typeof props.publish_date
         ? Date.parse(props.publish_date)
