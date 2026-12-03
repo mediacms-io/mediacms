@@ -1,5 +1,11 @@
 # Changelog
 
+## [9.8.6](https://github.com/mediacms-io/mediacms/compare/v9.8.5...v9.8.6) (2026-12-03)
+
+### Bug Fixes
+
+* **settings:** respect an overridden LOGS_DIR ([#1629](https://github.com/mediacms-io/mediacms/issues/1629)) ([5747d1a](https://github.com/mediacms-io/mediacms/commit/5747d1a15165cd59f09de5510dae32b94800fdee)), closes [#94](https://github.com/mediacms-io/mediacms/issues/94)
+
 ## [9.8.5](https://github.com/mediacms-io/mediacms/compare/v9.8.4...v9.8.5) (2026-12-03)
 
 ### Bug Fixes
