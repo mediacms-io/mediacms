@@ -1,5 +1,11 @@
 # Changelog
 
+## [9.8.5](https://github.com/mediacms-io/mediacms/compare/v9.8.4...v9.8.5) (2026-12-03)
+
+### Bug Fixes
+
+* [1/5] guard templates against missing media and user attributes ([#1646](https://github.com/mediacms-io/mediacms/issues/1646)) ([4b7b585](https://github.com/mediacms-io/mediacms/commit/4b7b5855ed42a024fd862b1eae60c401ae433523))
+
 ## [9.8.4](https://github.com/mediacms-io/mediacms/compare/v9.8.3...v9.8.4) (2026-12-03)
 
 ### Bug Fixes
