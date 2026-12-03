@@ -1,5 +1,11 @@
 # Changelog
 
+## [9.8.7](https://github.com/mediacms-io/mediacms/compare/v9.8.6...v9.8.7) (2026-12-03)
+
+### Bug Fixes
+
+* show a labeled delete button on the owner's playlist page ([#1650](https://github.com/mediacms-io/mediacms/issues/1650)) ([73599c9](https://github.com/mediacms-io/mediacms/commit/73599c9d9b96d4e03eabd6b1332a7900005bc557))
+
 ## [9.8.6](https://github.com/mediacms-io/mediacms/compare/v9.8.5...v9.8.6) (2026-12-03)
 
 ### Bug Fixes
