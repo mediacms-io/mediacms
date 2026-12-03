@@ -627,6 +627,9 @@ WHISPER_MODEL = "base"
 # show a custom text in the sidebar footer, otherwise the default will be shown if this is empty
 SIDEBAR_FOOTER_TEXT = ""
 
+# IPs or networks of the reverse proxies in front of MediaCMS, X-Forwarded-For is trusted only from them
+TRUSTED_PROXIES = []
+
 try:
     # keep a local_settings.py file for local overrides
     from .local_settings import *  # noqa

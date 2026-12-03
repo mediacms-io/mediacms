@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlparse
 
 import jwt
 from cryptography.hazmat.primitives import serialization
-from django.test import RequestFactory, TestCase, override_settings
+from django.test import TestCase, override_settings
 from lti_testkit import (
     AUTH_LOGIN_URL,
     CLAIM,
@@ -30,7 +30,7 @@ from lti_testkit import (
 from files.models import Category, MediaPermission
 from files.tests import create_account, create_media
 from lti.models import LTILaunchLog, LTIResourceLink, LTIToolKeys, LTIUserMapping
-from lti.views import LaunchView, get_client_ip
+from lti.views import LaunchView
 from rbac.models import RBACMembership
 from users.models import User
 
@@ -506,11 +506,6 @@ class LaunchViewHelpersTest(TestCase):
     def test_url_builder_appends_to_existing_query(self):
         self.assertEqual(LaunchView.build_url_with_embed_params("/embed?m=x", ["t=1"]), "/embed?m=x&mode=lms_embed_mode&t=1")
         self.assertEqual(LaunchView.build_url_with_embed_params("/lti/my-media/", []), "/lti/my-media/?mode=lms_embed_mode")
-
-    def test_client_ip_prefers_first_forwarded_address(self):
-        factory = RequestFactory()
-        self.assertEqual(get_client_ip(factory.get("/", HTTP_X_FORWARDED_FOR="10.0.0.1, 10.0.0.2")), "10.0.0.1")
-        self.assertEqual(get_client_ip(factory.get("/", REMOTE_ADDR="192.0.2.5")), "192.0.2.5")
 
 
 @override_settings(USE_LTI=True)

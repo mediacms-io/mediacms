@@ -2,6 +2,7 @@
 # related content
 
 import hashlib
+import ipaddress
 import json
 import logging
 import os
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 from fractions import Fraction
+from functools import lru_cache
 
 import filetype
 from django.conf import settings
@@ -212,6 +214,69 @@ def clean_friendly_token(token):
 
 def mask_ip(ip_address):
     return hashlib.md5(ip_address.encode("utf-8")).hexdigest()
+
+
+@lru_cache(maxsize=None)
+def _trusted_networks(entries):
+    """Parse the TRUSTED_PROXIES entries once, a bad entry is logged once"""
+
+    networks = []
+    for entry in entries:
+        try:
+            networks.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError:
+            logger.warning("Invalid TRUSTED_PROXIES entry: %s", entry)
+    return tuple(networks)
+
+
+def _is_trusted_proxy(ip, networks):
+    return any(ip in network for network in networks)
+
+
+def _parse_ip(value):
+    """Return a valid IP from a header value, without the port, or None"""
+
+    value = value.strip()
+    if value.startswith("["):
+        value = value[1:].split("]", 1)[0]
+    elif value.count(":") == 1:
+        value = value.split(":", 1)[0]
+    try:
+        return ipaddress.ip_address(value)
+    except ValueError:
+        return None
+
+
+def get_client_ip(request):
+    """Return the IP of the client
+
+    X-Forwarded-For and X-Real-IP are used only when the request comes from
+    a proxy listed in settings.TRUSTED_PROXIES, so they can't be spoofed
+    """
+
+    remote_addr = request.META.get("REMOTE_ADDR")
+    if not remote_addr:
+        return None
+
+    networks = _trusted_networks(tuple(getattr(settings, "TRUSTED_PROXIES", ())))
+    peer = _parse_ip(remote_addr)
+    if not networks or peer is None or not _is_trusted_proxy(peer, networks):
+        return remote_addr
+
+    forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
+    if forwarded_for:
+        hops = [ip for ip in map(_parse_ip, forwarded_for.split(",")) if ip]
+        for ip in reversed(hops):
+            if not _is_trusted_proxy(ip, networks):
+                return str(ip)
+        if hops:
+            return str(hops[0])
+
+    real_ip = _parse_ip(request.META.get("HTTP_X_REAL_IP", ""))
+    if real_ip:
+        return str(real_ip)
+
+    return remote_addr
 
 
 def run_command(cmd, cwd=None):
