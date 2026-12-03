@@ -1,5 +1,15 @@
 # Changelog
 
+## [9.8.4](https://github.com/mediacms-io/mediacms/compare/v9.8.3...v9.8.4) (2026-12-03)
+
+### Bug Fixes
+
+* compute the user media count instead of storing it ([#1651](https://github.com/mediacms-io/mediacms/issues/1651)) ([eb83f4f](https://github.com/mediacms-io/mediacms/commit/eb83f4ffc6aa2cc8aadb268a902cb76ccef3b772))
+
+### Documentation
+
+* add review-derived rules to AGENTS.md ([#1660](https://github.com/mediacms-io/mediacms/issues/1660)) ([b0eb7a6](https://github.com/mediacms-io/mediacms/commit/b0eb7a6970928b21120e6176ad8b91fff2676e16))
+
 ## [9.8.3](https://github.com/mediacms-io/mediacms/compare/v9.8.2...v9.8.3) (2026-12-02)
 
 ### Bug Fixes
