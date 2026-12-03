@@ -1,11 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { format } from 'timeago.js';
 import { usePopup } from '../../utils/hooks/';
 import { PageStore, MediaPageStore } from '../../utils/stores/';
 import { PageActions, MediaPageActions } from '../../utils/actions/';
 import { linksConfig, memberConfig, siteConfig } from '../../utils/contexts/';
 import { PopupMain, UserThumbnail } from '../_shared';
-import { replaceString } from '../../utils/helpers/';
+import { formatTimeAgo } from '../../utils/helpers/';
 
 import { translateString } from '../../utils/helpers/';
 
@@ -301,7 +300,7 @@ function Comment(rawProps) {
                 {props.author_name}
               </a>
             </div>
-            <div className="comment-date">{replaceString(format(new Date(props.publish_date)))}</div>
+            <div className="comment-date">{formatTimeAgo(new Date(props.publish_date))}</div>
           </div>
           <div ref={commentTextRef} className={'comment-text' + (viewMoreContent ? ' show-all' : '')}>
             <div
