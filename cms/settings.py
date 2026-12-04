@@ -1,3 +1,4 @@
+import logging
 import os
 
 from celery.schedules import crontab
@@ -384,24 +385,63 @@ LOGS_DIR = os.path.join(BASE_DIR, "logs")
 error_filename = os.path.join(LOGS_DIR, "debug.log")
 _default_error_filename = error_filename
 
+LOGLEVEL = os.environ.get("LOGLEVEL", "ERROR").upper()
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
+    "formatters": {
+        "verbose": {
+            "format": "{levelname} {asctime} {name} {funcName}:{lineno} {message}",
+            "style": "{",
+        },
+    },
+    "filters": {
+        "skip_auth_loggers": {"()": "cms.settings._SkipAuthLoggersFilter"},
+    },
     "handlers": {
         "file": {
             "level": "ERROR",
             "class": "logging.FileHandler",
             "filename": error_filename,
+            "formatter": "verbose",
+            "filters": ["skip_auth_loggers"],
+        },
+        # WARNING+ from auth loggers; the root file handler stays at ERROR
+        "auth_file": {
+            "level": "WARNING",
+            "class": "logging.FileHandler",
+            "filename": error_filename,
+            "formatter": "verbose",
+        },
+        "console": {
+            "level": LOGLEVEL,
+            "class": "logging.StreamHandler",
+            "formatter": "verbose",
         },
     },
-    "loggers": {
-        "django": {
-            "handlers": ["file"],
-            "level": "ERROR",
-            "propagate": True,
-        },
+    "root": {
+        "handlers": ["file", "console"],
+        "level": LOGLEVEL,
     },
+    # replaces Django's default handlers, so its records are not printed twice
+    "loggers": {"django": {"handlers": []}},
 }
+_AUTH_LOGGERS = ("users", "saml_auth", "identity_providers", "rbac", "cms.middleware")
+for _name in _AUTH_LOGGERS:
+    LOGGING["loggers"][_name] = {
+        "handlers": ["auth_file"],
+        "level": "DEBUG",
+        "propagate": True,
+    }
+
+
+class _SkipAuthLoggersFilter(logging.Filter):
+    def filter(self, record):
+        return not any(record.name == name or record.name.startswith(name + ".") for name in _AUTH_LOGGERS)
+
+
+_default_logging = LOGGING
 
 DATABASES = {
     "default": {
@@ -670,9 +710,9 @@ except ImportError:
 
 # resolved after local_settings.py so an overridden LOGS_DIR is respected
 error_filename = os.path.join(LOGS_DIR, "debug.log")
-_file_handler = LOGGING.get("handlers", {}).get("file")
-if _file_handler and _file_handler.get("filename") == _default_error_filename:
-    _file_handler["filename"] = error_filename
+for _handler in LOGGING.get("handlers", {}).values():
+    if _handler.get("filename") == _default_error_filename:
+        _handler["filename"] = error_filename
 
 try:
     os.makedirs(LOGS_DIR, exist_ok=True)
@@ -681,6 +721,11 @@ try:
 except OSError:
     pass
 
+
+if LOGGING is _default_logging:
+    LOGLEVEL = LOGLEVEL.upper()
+    LOGGING["handlers"]["console"]["level"] = LOGLEVEL
+    LOGGING["root"]["level"] = LOGLEVEL
 
 if GLOBAL_LOGIN_REQUIRED:
     auth_index = MIDDLEWARE.index("django.contrib.auth.middleware.AuthenticationMiddleware")

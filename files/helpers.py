@@ -279,6 +279,12 @@ def get_client_ip(request):
     return remote_addr
 
 
+def get_client_ip_for_logging(request):
+    """Return the client IP for log messages, or "unknown" """
+
+    return get_client_ip(request) or "unknown"
+
+
 def run_command(cmd, cwd=None):
     """
     Run a command directly

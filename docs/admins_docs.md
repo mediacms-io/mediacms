@@ -862,6 +862,18 @@ For example, while specifying wrong password for my Gmail account I get
 SMTPAuthenticationError: (535, b'5.7.8 Username and Password not accepted. Learn more at\n5.7.8  https://support.google.com/mail/?p=BadCredentials d4sm12687785wrc.34 - gsmtp')
 ```
 
+## 15b. Logging levels
+
+Errors are always written to `logs/debug.log`. Authentication and account warnings (from `users`, `saml_auth`, `identity_providers`, `rbac`, and `cms.middleware`) are also written there. Set the level of what is printed to the console, which is what `docker logs` shows, with the `LOGLEVEL` environment variable or in `local_settings.py` (`DEBUG`, `INFO`, `WARNING` or `ERROR`; default `ERROR`):
+
+```
+LOGLEVEL = "INFO"
+```
+
+The level applies to every logger, including MediaCMS apps and third-party libraries. For other loggers, `debug.log` stays at `ERROR` because it is not rotated. Django SQL queries are not logged. To see them, set `DEBUG = True` and add a `django.db.backends` logger at `DEBUG` in a custom `LOGGING`.
+
+A `LOGGING` dict in `local_settings.py` replaces all of this and is used as is.
+
 ## 16. Frequently Asked Questions
 Video is playing but preview thumbnails are not showing for large video files
 

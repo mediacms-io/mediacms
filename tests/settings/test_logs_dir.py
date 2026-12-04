@@ -16,9 +16,11 @@ sys.modules["cms.local_settings"] = local_settings
 os.environ.setdefault("TESTING", "True")
 import cms.settings as s
 file_handler = s.LOGGING.get("handlers", {}).get("file")
+auth_file_handler = s.LOGGING.get("handlers", {}).get("auth_file")
 print(json.dumps({
     "LOGS_DIR": s.LOGS_DIR,
     "filename": file_handler and file_handler["filename"],
+    "auth_filename": auth_file_handler and auth_file_handler.get("filename"),
     "exists": file_handler is not None and os.path.isfile(file_handler["filename"]),
 }))
 """
@@ -44,6 +46,7 @@ class LogsDirOverrideTests(unittest.TestCase):
             loaded = load_settings_with({"LOGS_DIR": logs_dir})
         self.assertEqual(loaded["LOGS_DIR"], logs_dir)
         self.assertEqual(loaded["filename"], os.path.join(logs_dir, "debug.log"))
+        self.assertEqual(loaded["auth_filename"], loaded["filename"])
         self.assertTrue(loaded["exists"])
 
     def test_explicit_handler_filename_is_kept(self):
