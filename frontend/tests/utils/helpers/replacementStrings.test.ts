@@ -105,6 +105,46 @@ describe('js/utils/helpers', () => {
                 expect(ago(3.2 * day)).toBe('vor 3 Tagen');
             });
 
+            test.each([
+                [
+                    'fr',
+                    {
+                        'week ago': 'il y a {n} semaine',
+                        'weeks ago': 'il y a {n} semaines',
+                        'years ago': 'il y a {n} ans',
+                    },
+                    'il y a 1 semaine',
+                    'il y a 2 semaines',
+                    'il y a 5 ans',
+                ],
+                [
+                    'es',
+                    { 'week ago': 'hace {n} semana', 'weeks ago': 'hace {n} semanas', 'years ago': 'hace {n} años' },
+                    'hace 1 semana',
+                    'hace 2 semanas',
+                    'hace 5 años',
+                ],
+                [
+                    'he',
+                    { 'week ago': 'לפני {n} שבוע', 'weeks ago': 'לפני {n} שבועות', 'years ago': 'לפני {n} שנים' },
+                    'לפני 1 שבוע',
+                    'לפני 2 שבועות',
+                    'לפני 5 שנים',
+                ],
+                [
+                    'ur',
+                    { 'week ago': '{n} ہفتہ پہلے', 'weeks ago': 'ہفتے پہلے', 'years ago': 'سال پہلے' },
+                    '1 ہفتہ پہلے',
+                    '2 ہفتے پہلے',
+                    '5 سال پہلے',
+                ],
+            ])('Fills {n} for %s without a stray leading number', (_lang, strings, oneWeek, twoWeeks, fiveYears) => {
+                window.REPLACEMENTS = strings as Record<string, string>;
+                expect(ago(8 * day)).toBe(oneWeek);
+                expect(ago(15 * day)).toBe(twoWeeks);
+                expect(ago(Math.round(5.2 * 365 * day))).toBe(fiveYears);
+            });
+
             test('Leaves just now to replaceString', () => {
                 window.REPLACEMENTS = { 'just now': 'gerade eben' };
                 expect(ago(1000)).toBe('gerade eben');
