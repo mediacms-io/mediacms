@@ -1,5 +1,11 @@
 # Changelog
 
+## [9.9.0](https://github.com/mediacms-io/mediacms/compare/v9.8.8...v9.9.0) (2026-12-04)
+
+### Features
+
+* proxy-aware client IP ([#1647](https://github.com/mediacms-io/mediacms/issues/1647)) ([bf1872e](https://github.com/mediacms-io/mediacms/commit/bf1872e8c8e641ba60b345285d82c81c8c854101))
+
 ## [9.8.8](https://github.com/mediacms-io/mediacms/compare/v9.8.7...v9.8.8) (2026-12-03)
 
 ### Bug Fixes

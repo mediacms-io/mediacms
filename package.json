@@ -1,6 +1,6 @@
 {
   "name": "mediacms",
-  "version": "9.8.8",
+  "version": "9.9.0",
   "devDependencies": {
     "@semantic-release/changelog": "^6.0.3",
     "@semantic-release/git": "^10.0.1",
