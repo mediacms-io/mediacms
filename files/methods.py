@@ -20,7 +20,7 @@ from django.utils import timezone
 from cms import celery_app
 
 from . import helpers, models
-from .helpers import mask_ip
+from .helpers import get_client_ip, mask_ip
 
 logger = logging.getLogger(__name__)
 
@@ -55,10 +55,11 @@ def get_user_or_session(request):
         if not request.session.session_key:
             request.session.save()
         ret["user_session"] = request.session.session_key
+    client_ip = get_client_ip(request)
     if settings.MASK_IPS_FOR_ACTIONS:
-        ret["remote_ip_addr"] = mask_ip(request.META.get("REMOTE_ADDR"))
+        ret["remote_ip_addr"] = mask_ip(client_ip)
     else:
-        ret["remote_ip_addr"] = request.META.get("REMOTE_ADDR")
+        ret["remote_ip_addr"] = client_ip
     return ret
 
 

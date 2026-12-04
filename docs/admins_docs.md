@@ -585,6 +585,27 @@ INCLUDE_LISTING_NUMBERS = True
 
 This setting affects only the visual display on the categories and tags listing pages and does not impact the functionality of filtering by categories or tags.
 
+### 5.31 Running behind a reverse proxy
+
+Behind nginx, Apache or a load balancer, `REMOTE_ADDR` is the proxy's address, so all anonymous users look like one IP in the anonymous action counts (views, likes, reports). List the proxies in `local_settings.py` to use the real client IP:
+
+```
+TRUSTED_PROXIES = ['127.0.0.1', '10.0.0.0/8', 'fd00::/8']
+```
+
+Entries are IPs or CIDR ranges, IPv4 or IPv6. Invalid entries are ignored and logged once.
+
+The client IP is taken from `X-Forwarded-For` only when the request comes from a trusted proxy. MediaCMS walks the header from right to left, skips trusted proxies and invalid entries, and uses the first address left. Ports are removed (`203.0.113.7:51234`, `[2001:db8::7]:443`). If there is no `X-Forwarded-For`, a valid `X-Real-IP` is used. Requests from other peers always use `REMOTE_ADDR`, so the headers can't be spoofed.
+
+The proxy must send the headers, for example in nginx:
+
+```
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Real-IP $remote_addr;
+```
+
+The Docker image sets `TRUSTED_PROXIES = ["127.0.0.1"]`, since gunicorn runs behind the bundled nginx. If another proxy sits in front of that nginx, add its address to `TRUSTED_PROXIES` in `deploy/docker/local_settings.py`.
+
 
 ## 6. Manage pages
 to be written
