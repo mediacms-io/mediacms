@@ -384,24 +384,38 @@ LOGS_DIR = os.path.join(BASE_DIR, "logs")
 error_filename = os.path.join(LOGS_DIR, "debug.log")
 _default_error_filename = error_filename
 
+LOGLEVEL = os.environ.get("LOGLEVEL", "ERROR").upper()
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
+    "formatters": {
+        "verbose": {
+            "format": "{levelname} {asctime} {name} {funcName}:{lineno} {message}",
+            "style": "{",
+        },
+    },
     "handlers": {
         "file": {
             "level": "ERROR",
             "class": "logging.FileHandler",
             "filename": error_filename,
+            "formatter": "verbose",
+        },
+        "console": {
+            "level": LOGLEVEL,
+            "class": "logging.StreamHandler",
+            "formatter": "verbose",
         },
     },
-    "loggers": {
-        "django": {
-            "handlers": ["file"],
-            "level": "ERROR",
-            "propagate": True,
-        },
+    "root": {
+        "handlers": ["file", "console"],
+        "level": LOGLEVEL,
     },
+    # replaces Django's default handlers, so its records are not printed twice
+    "loggers": {"django": {"handlers": []}},
 }
+_default_logging = LOGGING
 
 DATABASES = {
     "default": {
@@ -681,6 +695,11 @@ try:
 except OSError:
     pass
 
+
+if LOGGING is _default_logging:
+    LOGLEVEL = LOGLEVEL.upper()
+    LOGGING["handlers"]["console"]["level"] = LOGLEVEL
+    LOGGING["root"]["level"] = LOGLEVEL
 
 if GLOBAL_LOGIN_REQUIRED:
     auth_index = MIDDLEWARE.index("django.contrib.auth.middleware.AuthenticationMiddleware")
