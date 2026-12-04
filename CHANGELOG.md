@@ -1,5 +1,11 @@
 # Changelog
 
+## [9.9.1](https://github.com/mediacms-io/mediacms/compare/v9.9.0...v9.9.1) (2026-12-04)
+
+### Bug Fixes
+
+* show relative dates without a stray leading number in more languages ([#1663](https://github.com/mediacms-io/mediacms/issues/1663)) ([e142ff0](https://github.com/mediacms-io/mediacms/commit/e142ff0285f413295017c5fe9fded6693df2182a))
+
 ## [9.9.0](https://github.com/mediacms-io/mediacms/compare/v9.8.8...v9.9.0) (2026-12-04)
 
 ### Features
