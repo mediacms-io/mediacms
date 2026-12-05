@@ -43,11 +43,11 @@ def load_logging_with(overrides, **env_vars):
 
 
 class LoggingSettingsTests(unittest.TestCase):
-    def test_default_level_is_error(self):
+    def test_default_level_is_warning(self):
         logging_config = load_logging_with({})
         self.assertEqual(logging_config["handlers"]["file"]["level"], "ERROR")
-        self.assertEqual(logging_config["handlers"]["console"]["level"], "ERROR")
-        self.assertEqual(logging_config["root"]["level"], "ERROR")
+        self.assertEqual(logging_config["handlers"]["console"]["level"], "WARNING")
+        self.assertEqual(logging_config["root"]["level"], "WARNING")
         self.assertEqual(logging_config["root"]["handlers"], ["file", "console"])
 
     def test_loglevel_env_only_changes_console(self):
@@ -57,9 +57,9 @@ class LoggingSettingsTests(unittest.TestCase):
         self.assertEqual(logging_config["handlers"]["file"]["level"], "ERROR")
 
     def test_loglevel_in_local_settings_is_honored(self):
-        logging_config = load_logging_with({"LOGLEVEL": "warning"})
-        self.assertEqual(logging_config["handlers"]["console"]["level"], "WARNING")
-        self.assertEqual(logging_config["root"]["level"], "WARNING")
+        logging_config = load_logging_with({"LOGLEVEL": "debug"})
+        self.assertEqual(logging_config["handlers"]["console"]["level"], "DEBUG")
+        self.assertEqual(logging_config["root"]["level"], "DEBUG")
         self.assertEqual(logging_config["handlers"]["file"]["level"], "ERROR")
 
     def test_no_per_app_loggers_or_sql_logging(self):
