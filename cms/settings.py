@@ -384,7 +384,7 @@ LOGS_DIR = os.path.join(BASE_DIR, "logs")
 error_filename = os.path.join(LOGS_DIR, "debug.log")
 _default_error_filename = error_filename
 
-LOGLEVEL = os.environ.get("LOGLEVEL", "ERROR").upper()
+LOGLEVEL = os.environ.get("LOGLEVEL", "WARNING").upper()
 
 LOGGING = {
     "version": 1,

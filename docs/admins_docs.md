@@ -864,7 +864,7 @@ SMTPAuthenticationError: (535, b'5.7.8 Username and Password not accepted. Learn
 
 ## 15b. Logging levels
 
-Errors are always written to `logs/debug.log`. Set the level of what is printed to the console, which is what `docker logs` shows, with the `LOGLEVEL` environment variable or in `local_settings.py` (`DEBUG`, `INFO`, `WARNING` or `ERROR`; default `ERROR`):
+Errors are always written to `logs/debug.log`. Set the level of what is printed to the console, which is what `docker logs` shows, with the `LOGLEVEL` environment variable or in `local_settings.py` (`DEBUG`, `INFO`, `WARNING` or `ERROR`; default `WARNING`):
 
 ```
 LOGLEVEL = "INFO"
