@@ -1,5 +1,11 @@
 # Changelog
 
+## [9.9.3](https://github.com/mediacms-io/mediacms/compare/v9.9.2...v9.9.3) (2026-12-05)
+
+### Bug Fixes
+
+* default LOGLEVEL to WARNING so app warnings stay in docker logs ([#1665](https://github.com/mediacms-io/mediacms/issues/1665)) ([6fd2b75](https://github.com/mediacms-io/mediacms/commit/6fd2b7544018a543356d6e3ee07a03229f6fe201))
+
 ## [9.9.2](https://github.com/mediacms-io/mediacms/compare/v9.9.1...v9.9.2) (2026-12-05)
 
 ### Bug Fixes
