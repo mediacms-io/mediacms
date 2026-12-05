@@ -1,5 +1,11 @@
 # Changelog
 
+## [9.9.2](https://github.com/mediacms-io/mediacms/compare/v9.9.1...v9.9.2) (2026-12-05)
+
+### Bug Fixes
+
+* configurable logging levels ([#1648](https://github.com/mediacms-io/mediacms/issues/1648)) ([5c0c513](https://github.com/mediacms-io/mediacms/commit/5c0c51302923e9c00ac258353ea61d1bc9bfe04c))
+
 ## [9.9.1](https://github.com/mediacms-io/mediacms/compare/v9.9.0...v9.9.1) (2026-12-04)
 
 ### Bug Fixes
