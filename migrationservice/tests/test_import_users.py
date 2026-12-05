@@ -141,45 +141,67 @@ class TestImportUser(TestCase):
         second = import_user(self.service, self.provider, "a#user")
         self.assertNotEqual(first.id, second.id)
 
-    def test_two_source_users_sharing_an_email_get_two_accounts(self):
+    def test_two_source_users_sharing_an_email_share_one_account(self):
+        self.provider.users["jdoe"]["roleName"] = "viewerRole"
         self.provider.users["69501"] = {"id": "69501", "email": "JDoe@example.edu", "fullName": "J Doe (LMS)", "screenName": "", "roleName": ""}
         first = import_user(self.service, self.provider, "jdoe")
         second = import_user(self.service, self.provider, "69501")
 
+        self.assertEqual(first.id, second.id)
+        self.assertEqual(MigrationRecord.objects.get(service=self.service, object_type="user", source_id="69501").target_id, first.id)
+        self.service.refresh_from_db()
+        self.assertIn("user 69501: shares JDoe@example.edu with another source user, linked to jdoe", self.service.log)
+
+    def test_a_staff_sharer_gets_an_account_of_its_own(self):
+        self.provider.users["jdoe"]["roleName"] = "viewerRole"
+        self.provider.users["69501"] = {"id": "69501", "email": "JDoe@example.edu", "fullName": "", "screenName": "", "roleName": "Manager (KMC)"}
+        first = import_user(self.service, self.provider, "jdoe")
+        second = import_user(self.service, self.provider, "69501")
+
         self.assertNotEqual(first.id, second.id)
-        self.assertEqual(first.email, "jdoe@example.edu")
         self.assertEqual(second.email, "69501@email-conflict.invalid")
-        self.assertEqual(second.username, "69501")
+        self.assertTrue(second.is_superuser)
         self.service.refresh_from_db()
         self.assertIn("user 69501: JDoe@example.edu already belongs to jdoe, created 69501 as 69501@email-conflict.invalid", self.service.log)
 
-    def test_a_split_account_is_reused_on_the_next_import(self):
+    def test_a_sharer_of_a_staff_account_gets_an_account_of_its_own(self):
+        self.provider.users["jdoe"]["roleName"] = "Manager (KMC)"
         self.provider.users["69501"] = {"id": "69501", "email": "jdoe@example.edu", "fullName": "", "screenName": "", "roleName": ""}
+        first = import_user(self.service, self.provider, "jdoe")
+        second = import_user(self.service, self.provider, "69501")
+
+        self.assertNotEqual(first.id, second.id)
+        self.assertEqual(second.email, "69501@email-conflict.invalid")
+        self.assertFalse(second.is_superuser or second.is_manager or second.is_editor)
+
+    def test_a_split_account_is_reused_on_the_next_import(self):
+        self.provider.users["69501"] = {"id": "69501", "email": "jdoe@example.edu", "fullName": "", "screenName": "", "roleName": "Manager (KMC)"}
         import_user(self.service, self.provider, "jdoe")
         second = import_user(self.service, self.provider, "69501")
         again = import_user(self.service, self.provider, "69501")
         self.assertEqual(again.id, second.id)
         self.assertEqual(User.objects.filter(email__endswith="@email-conflict.invalid").count(), 1)
 
-    def test_the_role_of_a_split_account_is_its_own(self):
+    def test_a_merged_account_keeps_the_role_of_the_first(self):
         self.provider.users["jdoe"]["roleName"] = "viewerRole"
         self.provider.users["admin-jdoe"] = {"id": "admin-jdoe", "email": "jdoe@example.edu", "fullName": "", "screenName": "", "roleName": "adminRole"}
         import_user(self.service, self.provider, "jdoe")
-        admin = import_user(self.service, self.provider, "admin-jdoe")
-        admin.refresh_from_db()
-        self.assertTrue(admin.advancedUser)
+        merged = import_user(self.service, self.provider, "admin-jdoe")
+        merged.refresh_from_db()
+        self.assertFalse(merged.advancedUser)
 
     def test_conflict_addresses_stay_unique(self):
         create_account(username="taken", email="69501@email-conflict.invalid")
-        self.provider.users["69501"] = {"id": "69501", "email": "jdoe@example.edu", "fullName": "", "screenName": "", "roleName": ""}
+        self.provider.users["69501"] = {"id": "69501", "email": "jdoe@example.edu", "fullName": "", "screenName": "", "roleName": "Manager (KMC)"}
         import_user(self.service, self.provider, "jdoe")
         self.assertEqual(import_user(self.service, self.provider, "69501").email, "69501-2@email-conflict.invalid")
 
-    def test_a_pre_existing_account_is_linked_once_and_the_next_sharer_is_split(self):
+    def test_a_pre_existing_account_is_shared_by_every_sharer(self):
         existing = create_account(email="jdoe@example.edu")
+        self.provider.users["jdoe"]["roleName"] = "viewerRole"
         self.provider.users["69501"] = {"id": "69501", "email": "jdoe@example.edu", "fullName": "", "screenName": "", "roleName": ""}
         self.assertEqual(import_user(self.service, self.provider, "jdoe").id, existing.id)
-        self.assertNotEqual(import_user(self.service, self.provider, "69501").id, existing.id)
+        self.assertEqual(import_user(self.service, self.provider, "69501").id, existing.id)
 
 
 def lock_is_free(email):
