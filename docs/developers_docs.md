@@ -34,10 +34,23 @@ media_file = '/tmp/file.mp4'
 requests.post(
     url=upload_url,
     files={'media_file': open(media_file,'rb')},
-    data={'title': title, 'description': description},
+    data={
+        'title': title,
+        'description': description,
+        # optional metadata on create:
+        'state': 'unlisted',              # private | public | unlisted
+        'category_uids': ['uid1', 'News'],  # category UIDs, or titles when no UID matches
+        'tag_titles': ['news', 'sports'],   # created if needed
+        'enable_comments': True,
+        'allow_download': True,
+        # editors only: upload as another user
+        # 'owner': 'otherusername',
+    },
     auth=auth
 )
 ```
+
+The same optional fields (`state`, `category_uids`, `tag_titles`, `enable_comments`, `allow_download`, and editor-only `owner`) can be sent on `PUT /api/v1/media/{friendly_token}`. `state` follows the rules of the publish page: unless `PORTAL_WORKFLOW` is `public`, only editors can make media public. An unknown category, or one the user can't use, is rejected. On `PUT`, changing `state`, `category_uids` or `allow_download` needs owner access to the media or an editor; sending their current values is accepted. Editors can also reassign any media via `POST /api/v1/media/user/bulk_actions` with `action=change_owner`.
 
 ## 4. How to contribute
 Before you send a PR, make sure your code is properly formatted. For that, use `pre-commit install` to install a pre-commit hook and run `pre-commit run --all` and fix everything before you commit. This pre-commit will check for your code lint everytime you commit a code.

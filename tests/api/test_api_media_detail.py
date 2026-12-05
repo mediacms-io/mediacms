@@ -152,13 +152,129 @@ class MediaDetailPutTest(TestCase):
         self.assertNotIn("<script>", self.media.description)
 
     def test_read_only_fields_cannot_be_changed_through_put(self):
-        response = self.put_as(self.owner, {"title": "t", "state": "public", "featured": True, "is_reviewed": False, "views": 1000, "reported_times": 0})
+        response = self.put_as(self.owner, {"title": "t", "featured": True, "is_reviewed": False, "views": 1000, "reported_times": 0})
         self.assertEqual(response.status_code, 201)
         self.media.refresh_from_db()
         self.assertEqual(self.media.state, "private")
         self.assertFalse(self.media.featured)
         self.assertTrue(self.media.is_reviewed)
         self.assertEqual(self.media.views, 1)
+
+    def test_owner_can_update_state_category_tags_and_flags(self):
+        category = Category.objects.create(title="put category")
+        response = self.put_as(
+            self.owner,
+            {
+                "title": "updated",
+                "state": "unlisted",
+                "category_uids": [category.uid],
+                "tag_titles": ["gamma"],
+                "enable_comments": False,
+                "allow_download": False,
+            },
+        )
+        self.assertEqual(response.status_code, 201)
+        self.media.refresh_from_db()
+        self.assertEqual(self.media.state, "unlisted")
+        self.assertFalse(self.media.enable_comments)
+        self.assertFalse(self.media.allow_download)
+        self.assertEqual(list(self.media.category.values_list("uid", flat=True)), [category.uid])
+        self.assertEqual(list(self.media.tags.values_list("title", flat=True)), ["gamma"])
+
+    def test_put_without_flags_keeps_comments_and_downloads(self):
+        self.put_as(self.owner, {"title": "only the title"})
+        self.media.refresh_from_db()
+        self.assertTrue(self.media.enable_comments)
+        self.assertTrue(self.media.allow_download)
+
+    def test_put_state_is_validated_like_the_publish_form(self):
+        response = self.put_as(self.owner, {"title": "t", "state": "secret"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("state", response.data)
+
+    @override_settings(PORTAL_WORKFLOW="private")
+    def test_put_cannot_make_media_public_when_workflow_forbids_it(self):
+        response = self.put_as(self.owner, {"title": "t", "state": "public"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("state", response.data)
+        self.media.refresh_from_db()
+        self.assertEqual(self.media.state, "private")
+
+    def test_put_state_recomputes_listable(self):
+        self.put_as(self.owner, {"title": "t", "state": "public"})
+        self.media.refresh_from_db()
+        self.assertEqual(self.media.state, "public")
+        self.assertTrue(self.media.listable)
+        self.put_as(self.owner, {"title": "t", "state": "unlisted"})
+        self.media.refresh_from_db()
+        self.assertFalse(self.media.listable)
+
+    def test_put_rejects_unknown_category(self):
+        response = self.put_as(self.owner, {"title": "t", "category_uids": ["no-such-category"]})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("category_uids", response.data)
+
+    def test_contributor_cannot_change_state_categories_or_downloads(self):
+        contributor = create_account()
+        MediaPermission.objects.create(owner_user=self.owner, user=contributor, media=self.media, permission="editor")
+        category = Category.objects.create(title="contributor category")
+        for data in ({"state": "public"}, {"category_uids": [category.uid]}, {"allow_download": False}):
+            response = self.put_as(contributor, {"title": "t", **data})
+            self.assertEqual(response.status_code, 403, data)
+        self.media.refresh_from_db()
+        self.assertEqual(self.media.state, "private")
+        self.assertTrue(self.media.allow_download)
+        self.assertFalse(self.media.category.exists())
+
+    def test_contributor_put_that_repeats_the_current_state_categories_and_downloads_is_accepted(self):
+        contributor = create_account()
+        MediaPermission.objects.create(owner_user=self.owner, user=contributor, media=self.media, permission="editor")
+        category = Category.objects.create(title="existing category")
+        self.media.category.add(category)
+        data = {"title": "edited", "state": "private", "category_uids": [category.uid], "allow_download": True}
+        response = self.put_as(contributor, data)
+        self.assertEqual(response.status_code, 201)
+        self.media.refresh_from_db()
+        self.assertEqual(self.media.title, "edited")
+        self.assertEqual(self.media.state, "private")
+        self.assertTrue(self.media.allow_download)
+
+    def test_contributor_can_still_change_title_comments_and_tags(self):
+        contributor = create_account()
+        MediaPermission.objects.create(owner_user=self.owner, user=contributor, media=self.media, permission="editor")
+        response = self.put_as(contributor, {"title": "edited", "enable_comments": False, "tag_titles": ["shared tag"]})
+        self.assertEqual(response.status_code, 201)
+        self.media.refresh_from_db()
+        self.assertEqual(self.media.title, "edited")
+        self.assertFalse(self.media.enable_comments)
+        self.assertEqual(list(self.media.tags.values_list("title", flat=True)), ["shared tag"])
+
+    def test_user_with_owner_permission_can_change_state(self):
+        co_owner = create_account()
+        MediaPermission.objects.create(owner_user=self.owner, user=co_owner, media=self.media, permission="owner")
+        response = self.put_as(co_owner, {"title": "t", "state": "unlisted"})
+        self.assertEqual(response.status_code, 201)
+        self.media.refresh_from_db()
+        self.assertEqual(self.media.state, "unlisted")
+
+    def test_editor_can_change_state_of_anothers_media(self):
+        response = self.put_as(create_account(is_editor=True), {"title": "t", "state": "unlisted"})
+        self.assertEqual(response.status_code, 201)
+        self.media.refresh_from_db()
+        self.assertEqual(self.media.state, "unlisted")
+
+    def test_user_without_access_cannot_put(self):
+        response = self.put_as(self.other, {"title": "t", "state": "public"})
+        self.assertEqual(response.status_code, 401)
+        self.media.refresh_from_db()
+        self.assertEqual(self.media.state, "private")
+
+    def test_editor_can_change_owner_through_put(self):
+        editor = create_account(is_editor=True)
+        response = self.put_as(editor, {"title": self.media.title, "owner": self.other.username})
+        self.assertEqual(response.status_code, 201)
+        self.media.refresh_from_db()
+        self.assertEqual(self.media.user, self.other)
 
     def test_too_long_title_is_rejected(self):
         response = self.put_as(self.owner, {"title": "x" * 200})
