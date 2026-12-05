@@ -1,4 +1,5 @@
 from datetime import timedelta
+from types import SimpleNamespace
 
 from allauth.account.models import EmailAddress
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -9,6 +10,7 @@ from rest_framework.test import APIClient
 from actions.models import MediaAction
 from files import tasks
 from files.models import Category, Media, MediaPermission, Tag
+from files.serializers import MediaSerializer
 from files.tests import create_account, create_media, fixture_path
 from rbac.models import RBACGroup, RBACMembership
 
@@ -71,12 +73,125 @@ class MediaUploadTest(TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertTrue(Media.objects.get(friendly_token=response.data["friendly_token"]).title.startswith("holiday"))
 
-    def test_client_cannot_choose_read_only_fields(self):
-        response = self.upload(title="sneaky", state="private", featured=True, reported_times=5)
+    def test_client_cannot_choose_editor_only_read_only_fields(self):
+        response = self.upload(title="sneaky", featured=True, reported_times=5)
         media = Media.objects.get(friendly_token=response.data["friendly_token"])
-        self.assertEqual(media.state, "public")
         self.assertFalse(media.featured)
         self.assertEqual(media.reported_times, 0)
+
+    def test_upload_can_set_state_category_tags_and_flags(self):
+        category = Category.objects.create(title="Upload Cat", user=self.user, uid="upload-cat-1")
+        response = self.upload(
+            title="with meta",
+            state="unlisted",
+            category_uids=[category.uid],
+            tag_titles=["alpha", "beta"],
+            enable_comments=False,
+            allow_download=False,
+        )
+        self.assertEqual(response.status_code, 201)
+        media = Media.objects.get(friendly_token=response.data["friendly_token"])
+        self.assertEqual(media.state, "unlisted")
+        self.assertFalse(media.listable)
+        self.assertFalse(media.enable_comments)
+        self.assertFalse(media.allow_download)
+        self.assertEqual(list(media.category.values_list("uid", flat=True)), [category.uid])
+        self.assertEqual(set(media.tags.values_list("title", flat=True)), {"alpha", "beta"})
+
+    def test_upload_without_metadata_keeps_the_defaults(self):
+        response = self.upload(title="plain")
+        media = Media.objects.get(friendly_token=response.data["friendly_token"])
+        self.assertEqual(media.state, "public")
+        self.assertTrue(media.enable_comments)
+        self.assertTrue(media.allow_download)
+        self.assertFalse(media.category.exists())
+
+    def test_category_uids_falls_back_to_the_title(self):
+        by_uid = Category.objects.create(title="By Uid Cat", user=self.user)
+        by_title = Category.objects.create(title="By Title Cat", user=self.user)
+        response = self.upload(title="mixed", category_uids=[by_uid.uid, by_title.title])
+        self.assertEqual(response.status_code, 201)
+        media = Media.objects.get(friendly_token=response.data["friendly_token"])
+        self.assertEqual(set(media.category.all()), {by_uid, by_title})
+
+    def test_unknown_category_is_rejected(self):
+        response = self.upload(title="bad category", category_uids=["no-such-category"])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("category_uids", response.data)
+        self.assertFalse(Media.objects.filter(user=self.user).exists())
+
+    @override_settings(USE_RBAC=True)
+    def test_rbac_category_without_contributor_access_is_rejected(self):
+        category = Category.objects.create(title="Locked Cat", is_rbac_category=True)
+        response = self.upload(title="locked", category_uids=[category.uid])
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("category_uids", response.data)
+        self.assertFalse(Media.objects.filter(user=self.user).exists())
+
+        group = RBACGroup.objects.create(name="upload contributors")
+        group.categories.add(category)
+        RBACMembership.objects.create(user=self.user, rbac_group=group, role="contributor")
+        response = self.upload(title="allowed", category_uids=[category.uid])
+        self.assertEqual(response.status_code, 201)
+
+    def test_invalid_state_is_rejected(self):
+        response = self.upload(title="bad state", state="secret")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("state", response.data)
+
+    @override_settings(PORTAL_WORKFLOW="private")
+    def test_non_editor_cannot_upload_as_public_when_workflow_forbids_it(self):
+        response = self.upload(title="want public", state="public")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("state", response.data)
+        self.assertFalse(Media.objects.filter(user=self.user).exists())
+
+    @override_settings(PORTAL_WORKFLOW="private_verified")
+    def test_private_verified_workflow_is_not_accepted_as_a_state(self):
+        response = self.upload(title="workflow name", state="private_verified")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("state", response.data)
+        self.assertFalse(Media.objects.filter(user=self.user).exists())
+
+    @override_settings(PORTAL_WORKFLOW="private_verified")
+    def test_private_verified_workflow_lets_users_pick_private_or_unlisted(self):
+        for state in ("private", "unlisted"):
+            response = self.upload(title=f"picked {state}", state=state)
+            self.assertEqual(response.status_code, 201)
+            self.assertEqual(Media.objects.get(friendly_token=response.data["friendly_token"]).state, state)
+        self.assertEqual(self.upload(title="public", state="public").status_code, 400)
+
+    @override_settings(PORTAL_WORKFLOW="private_verified")
+    def test_publish_form_for_a_new_media_does_not_offer_the_workflow_name_as_a_state(self):
+        serializer = MediaSerializer(context={"request": SimpleNamespace(user=self.user)})
+        states = [state for state, _ in serializer._publish_form().fields["state"].choices]
+        self.assertEqual(states, ["unlisted", "private"])
+
+    @override_settings(PORTAL_WORKFLOW="private")
+    def test_editor_can_upload_as_public_when_workflow_forbids_it(self):
+        client = APIClient()
+        client.force_authenticate(create_account(is_editor=True))
+        response = self.upload(client=client, title="editor public", state="public")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Media.objects.get(friendly_token=response.data["friendly_token"]).state, "public")
+
+    def test_non_editor_cannot_set_owner_on_upload(self):
+        other = create_account()
+        response = self.upload(title="as other", owner=other.username)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("owner", response.data)
+        self.assertFalse(Media.objects.filter(user=self.user).exists())
+
+    def test_editor_can_upload_as_another_user(self):
+        editor = create_account(is_editor=True)
+        other = create_account()
+        client = APIClient()
+        client.force_authenticate(editor)
+        response = self.upload(client=client, title="owned by other", owner=other.username)
+        self.assertEqual(response.status_code, 201)
+        media = Media.objects.get(friendly_token=response.data["friendly_token"])
+        self.assertEqual(media.user, other)
+        self.assertEqual(response.data["user"], other.username)
 
     def test_anonymous_cannot_upload(self):
         self.assertIn(self.upload(client=APIClient()).status_code, (401, 403))

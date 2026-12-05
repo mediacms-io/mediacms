@@ -1,8 +1,14 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.urls import reverse
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 
-from .methods import can_edit_category, is_mediacms_editor
+from users.models import User
+
+from .forms import MediaPublishForm
+from .helpers import get_alphanumeric_and_spaces, get_default_state
+from .methods import can_edit_category, change_media_owner, is_mediacms_editor
 from .models import Category, Comment, EncodeProfile, Media, Playlist, Tag
 
 # TODO: put them in a more DRY way
@@ -16,6 +22,9 @@ class MediaSerializer(serializers.ModelSerializer):
     thumbnail_url = serializers.SerializerMethodField()
     author_profile = serializers.SerializerMethodField()
     author_thumbnail = serializers.SerializerMethodField()
+    category_uids = serializers.ListField(child=serializers.CharField(), required=False, write_only=True)
+    tag_titles = serializers.ListField(child=serializers.CharField(), required=False, write_only=True)
+    owner = serializers.CharField(required=False, write_only=True)
 
     def get_url(self, obj):
         return self.context["request"].build_absolute_uri(obj.get_absolute_url())
@@ -42,7 +51,6 @@ class MediaSerializer(serializers.ModelSerializer):
             "user",
             "add_date",
             "media_type",
-            "state",
             "duration",
             "encoding_status",
             "views",
@@ -80,6 +88,11 @@ class MediaSerializer(serializers.ModelSerializer):
             "user_featured",
             "size",
             # "category",
+            "enable_comments",
+            "allow_download",
+            "category_uids",
+            "tag_titles",
+            "owner",
         )
 
     def __init__(self, *args, **kwargs):
@@ -97,6 +110,76 @@ class MediaSerializer(serializers.ModelSerializer):
                     non_rbac_categories = Category.objects.filter(is_rbac_category=False)
                     rbac_categories = user.get_rbac_categories_as_contributor()
                     self.fields['category'].queryset = non_rbac_categories.union(rbac_categories)
+
+    def _publish_form(self):
+        user = self.context["request"].user
+        return MediaPublishForm(user, instance=self.instance or Media(state=get_default_state(user)))
+
+    def validate_state(self, value):
+        try:
+            return self._publish_form().fields["state"].clean(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages)
+
+    def validate_category_uids(self, value):
+        available = self._publish_form().fields["category"].queryset
+        categories = []
+        for identifier in value:
+            category = available.filter(uid=identifier).first() or available.filter(title=identifier).first()
+            if category is None:
+                raise serializers.ValidationError(f"Category not available: {identifier}")
+            categories.append(category)
+        return categories
+
+    def validate_owner(self, value):
+        user = self.context["request"].user
+        if not is_mediacms_editor(user):
+            raise serializers.ValidationError("Only editors can set owner")
+        if not User.objects.filter(username=value).exists():
+            raise serializers.ValidationError("User not found")
+        return value
+
+    def validate(self, attrs):
+        user = self.context["request"].user
+        if self.instance and {"state", "category_uids", "allow_download"} & attrs.keys():
+            if not (user.has_owner_access_to_media(self.instance) or is_mediacms_editor(user)):
+                raise PermissionDenied("Only the owner of the media can change state, categories or allow_download")
+        return attrs
+
+    def _add_categories_and_tags(self, media, categories, tag_titles):
+        media.category.add(*categories)
+        for raw_title in tag_titles:
+            title = get_alphanumeric_and_spaces(raw_title)[:100]
+            if title:
+                tag, _ = Tag.objects.get_or_create(title=title, defaults={"user": self.context["request"].user})
+                media.tags.add(tag)
+
+    def create(self, validated_data):
+        categories = validated_data.pop("category_uids", [])
+        tag_titles = validated_data.pop("tag_titles", [])
+        state = validated_data.pop("state", None)
+        owner = validated_data.pop("owner", None)
+        if owner:
+            validated_data["user"] = User.objects.get(username=owner)
+
+        media = super().create(validated_data)
+        if state:
+            media.state = state
+            media.save()
+        self._add_categories_and_tags(media, categories, tag_titles)
+        return media
+
+    def update(self, instance, validated_data):
+        categories = validated_data.pop("category_uids", [])
+        tag_titles = validated_data.pop("tag_titles", [])
+        owner = validated_data.pop("owner", None)
+
+        media = super().update(instance, validated_data)
+        if owner:
+            change_media_owner(media.id, User.objects.get(username=owner))
+            media.refresh_from_db()
+        self._add_categories_and_tags(media, categories, tag_titles)
+        return media
 
 
 class CategoriesInfoMixin(serializers.Serializer):
