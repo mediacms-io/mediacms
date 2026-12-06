@@ -192,4 +192,4 @@ class ChannelPagesTest(TestCase):
         channel = Channel.objects.get(pk=self.channel.pk)
         self.assertNotEqual(channel.banner_logo.name, "userlogos/banner.jpg")
         self.assertEqual((channel.banner_logo.width, channel.banner_logo.height), (900, 200))
-        self.assertTrue(self.owner.banner_thumbnail_url().endswith(".jpg"))
+        self.assertTrue(self.owner.banner_thumbnail_url().endswith(".png"))
