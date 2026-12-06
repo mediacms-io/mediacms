@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { siteConfig } from '../../utils/contexts/';
 import { PageStore, MediaPageStore } from '../../utils/stores/';
 import { PageActions } from '../../utils/actions/';
@@ -96,6 +96,31 @@ export default function ViewerInfoContent(props) {
 
     const [hasSummary, setHasSummary] = useState('' !== summary);
     const [isContentVisible, setIsContentVisible] = useState('' == summary);
+    const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
+    const [descriptionOverflows, setDescriptionOverflows] = useState(false);
+    const descriptionRef = useRef(null);
+    const descriptionInnerRef = useRef(null);
+
+    const measureDescriptionOverflow = useCallback(() => {
+        const outer = descriptionRef.current;
+        const inner = descriptionInnerRef.current;
+        if (!outer || !inner) {
+            setDescriptionOverflows(false);
+            return;
+        }
+        const wasCollapsed = outer.classList.contains('is-collapsed');
+        if (!wasCollapsed) {
+            outer.classList.add('is-collapsed');
+        }
+        const overflows = inner.offsetHeight > outer.offsetHeight;
+        if (!wasCollapsed) {
+            outer.classList.remove('is-collapsed');
+        }
+        setDescriptionOverflows(overflows);
+        if (!overflows) {
+            setIsDescriptionExpanded(false);
+        }
+    }, []);
 
     function onMediaDelete(mediaId) {
         // FIXME: Without delay creates conflict [ Uncaught Error: Dispatch.dispatch(...): Cannot dispatch in the middle of a dispatch. ].
@@ -129,6 +154,10 @@ export default function ViewerInfoContent(props) {
         setIsContentVisible(!isContentVisible);
     }
 
+    function onClickToggleDescription() {
+        setIsDescriptionExpanded(!isDescriptionExpanded);
+    }
+
     useEffect(() => {
         MediaPageStore.on('media_delete', onMediaDelete);
         MediaPageStore.on('media_delete_fail', onMediaDeleteFail);
@@ -137,6 +166,24 @@ export default function ViewerInfoContent(props) {
             MediaPageStore.removeListener('media_delete_fail', onMediaDeleteFail);
         };
     }, []);
+
+    useLayoutEffect(() => {
+        if (hasSummary || !description) {
+            setDescriptionOverflows(false);
+            return;
+        }
+        measureDescriptionOverflow();
+    }, [description, hasSummary, isDescriptionExpanded, measureDescriptionOverflow]);
+
+    useEffect(() => {
+        if (hasSummary || !description) {
+            return undefined;
+        }
+        PageStore.on('window_resize', measureDescriptionOverflow);
+        return () => {
+            PageStore.removeListener('window_resize', measureDescriptionOverflow);
+        };
+    }, [description, hasSummary, measureDescriptionOverflow]);
 
     const authorLink = formatInnerLink(props.author.url, siteConfig.url);
     const authorThumb = formatInnerLink(props.author.thumb, siteConfig.url);
@@ -178,13 +225,26 @@ export default function ViewerInfoContent(props) {
                     {hasSummary ? <div className="media-content-summary">{summary}</div> : null}
                     {(!hasSummary || isContentVisible) && description ? (
                         <div
-                            className="media-content-description"
-                            dangerouslySetInnerHTML={{ __html: setTimestampAnchors(description) }}
-                        ></div>
+                            ref={descriptionRef}
+                            className={
+                                'media-content-description' +
+                                (!hasSummary && !isDescriptionExpanded ? ' is-collapsed' : '')
+                            }
+                        >
+                            <div
+                                ref={descriptionInnerRef}
+                                className="media-content-description-inner"
+                                dangerouslySetInnerHTML={{ __html: setTimestampAnchors(description) }}
+                            ></div>
+                        </div>
                     ) : null}
                     {hasSummary ? (
                         <button className="load-more" onClick={onClickLoadMore}>
-                            {isContentVisible ? 'SHOW LESS' : 'SHOW MORE'}
+                            {isContentVisible ? translateString('SHOW LESS') : translateString('SHOW MORE')}
+                        </button>
+                    ) : descriptionOverflows ? (
+                        <button className="load-more" onClick={onClickToggleDescription}>
+                            {isDescriptionExpanded ? translateString('SHOW LESS') : translateString('SHOW MORE')}
                         </button>
                     ) : null}
                     {tagsContent.length ? (
