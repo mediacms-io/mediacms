@@ -221,7 +221,7 @@ class UserDetailApiTest(TestCase):
         self.assertEqual(response.status_code, 201)
         self.owner.refresh_from_db()
         self.assertNotEqual(self.owner.logo.name, "userlogos/user.jpg")
-        self.assertTrue(self.owner.logo.name.endswith(".jpg"))
+        self.assertTrue(self.owner.logo.name.endswith(".png"))
         self.assertEqual((self.owner.logo.width, self.owner.logo.height), (200, 200))
 
     def test_a_logo_sent_as_a_text_field_is_ignored(self):
