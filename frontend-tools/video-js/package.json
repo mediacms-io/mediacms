@@ -7,6 +7,7 @@
         "dev": "vite",
         "build": "vite build",
         "lint": "eslint .",
+        "test": "node --test src/config/playerConfig.test.js",
         "preview": "vite preview",
         "build:django": "vite build --config vite.video-js.config.ts --outDir ../../../static/video_js",
         "format": "npx prettier --write src/**/*.{js,jsx,css}"
