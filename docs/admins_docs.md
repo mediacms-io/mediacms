@@ -585,7 +585,23 @@ INCLUDE_LISTING_NUMBERS = True
 
 This setting affects only the visual display on the categories and tags listing pages and does not impact the functionality of filtering by categories or tags.
 
-### 5.31 Running behind a reverse proxy
+### 5.31 Use a grid layout for tag and category search results
+
+By default, media results for a tag (`/search?t=`) or category (`/search?c=`) are shown in the same list layout as other search results. To use the same grid layout as pages such as Latest and Featured:
+
+```
+TAG_CATEGORY_SEARCH_GRID = True
+```
+
+To keep the list layout (default behavior):
+
+```
+TAG_CATEGORY_SEARCH_GRID = False
+```
+
+This setting does not change the `/tags` and `/categories` index pages, which already use the grid, and it does not change plain text search results.
+
+### 5.32 Running behind a reverse proxy
 
 Behind nginx, Apache or a load balancer, `REMOTE_ADDR` is the proxy's address, so all anonymous users look like one IP in the anonymous action counts (views, likes, reports). List the proxies in `local_settings.py` to use the real client IP:
 
