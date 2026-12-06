@@ -69,7 +69,12 @@ class MediaUploadTest(TestCase):
     def test_title_defaults_to_the_file_name(self):
         response = self.upload(media_file=image_upload("holiday.png"))
         self.assertEqual(response.status_code, 201)
-        self.assertTrue(Media.objects.get(friendly_token=response.data["friendly_token"]).title.startswith("holiday"))
+        self.assertEqual(Media.objects.get(friendly_token=response.data["friendly_token"]).title, "holiday")
+
+    def test_an_explicit_title_keeps_a_file_extension(self):
+        response = self.upload(title="holiday.png", media_file=image_upload("holiday.png"))
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Media.objects.get(friendly_token=response.data["friendly_token"]).title, "holiday.png")
 
     def test_client_cannot_choose_read_only_fields(self):
         response = self.upload(title="sneaky", state="private", featured=True, reported_times=5)
