@@ -322,15 +322,14 @@ class CustomChaptersOverlay extends Component {
                     },
                     { passive: true }
                 );
-            } else {
-                // Desktop click handling
-                item.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    this.player().currentTime(chapter.startTime);
-                    this.overlay.style.display = 'none';
-                    this.updateActiveItem(index);
-                });
             }
+
+            item.addEventListener('click', (e) => {
+                e.preventDefault();
+                this.player().currentTime(chapter.startTime);
+                this.closeOverlay();
+                this.updateActiveItem(index);
+            });
 
             anchor.appendChild(drag);
             anchor.appendChild(meta);
@@ -350,16 +349,8 @@ class CustomChaptersOverlay extends Component {
         if (chaptersButton) {
             chaptersButton.off('click');
             chaptersButton.off('touchstart');
-
-            if (this.isMobile) {
-                // Enhanced mobile button handling
-                chaptersButton.on('touchstart', (e) => {
-                    e.preventDefault();
-                    this.toggleOverlay();
-                });
-            } else {
-                chaptersButton.on('click', this.toggleOverlay);
-            }
+            chaptersButton.on('click', this.toggleOverlay);
+            chaptersButton.menuButton_.on('tap', this.toggleOverlay);
         }
     }
 
