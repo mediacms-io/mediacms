@@ -1,3 +1,4 @@
+import logging
 import os
 
 from celery.schedules import crontab
@@ -395,9 +396,19 @@ LOGGING = {
             "style": "{",
         },
     },
+    "filters": {
+        "skip_auth_loggers": {"()": "cms.settings._SkipAuthLoggersFilter"},
+    },
     "handlers": {
         "file": {
             "level": "ERROR",
+            "class": "logging.FileHandler",
+            "filename": error_filename,
+            "formatter": "verbose",
+            "filters": ["skip_auth_loggers"],
+        },
+        "auth_file": {
+            "level": "WARNING",
             "class": "logging.FileHandler",
             "filename": error_filename,
             "formatter": "verbose",
@@ -415,6 +426,20 @@ LOGGING = {
     # replaces Django's default handlers, so its records are not printed twice
     "loggers": {"django": {"handlers": []}},
 }
+_AUTH_LOGGERS = ("users", "saml_auth", "identity_providers", "rbac", "cms.middleware")
+for _name in _AUTH_LOGGERS:
+    LOGGING["loggers"][_name] = {
+        "handlers": ["auth_file"],
+        "level": "DEBUG",
+        "propagate": True,
+    }
+
+
+class _SkipAuthLoggersFilter(logging.Filter):
+    def filter(self, record):
+        return not any(record.name == name or record.name.startswith(name + ".") for name in _AUTH_LOGGERS)
+
+
 _default_logging = LOGGING
 
 DATABASES = {
@@ -684,9 +709,9 @@ except ImportError:
 
 # resolved after local_settings.py so an overridden LOGS_DIR is respected
 error_filename = os.path.join(LOGS_DIR, "debug.log")
-_file_handler = LOGGING.get("handlers", {}).get("file")
-if _file_handler and _file_handler.get("filename") == _default_error_filename:
-    _file_handler["filename"] = error_filename
+for _handler in LOGGING.get("handlers", {}).values():
+    if _handler.get("filename") == _default_error_filename:
+        _handler["filename"] = error_filename
 
 try:
     os.makedirs(LOGS_DIR, exist_ok=True)

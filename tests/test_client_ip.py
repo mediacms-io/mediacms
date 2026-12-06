@@ -2,7 +2,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.contrib.sessions.backends.db import SessionStore
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 
-from files.helpers import _trusted_networks, get_client_ip
+from files.helpers import _trusted_networks, get_client_ip, get_client_ip_for_logging
 from files.methods import get_user_or_session
 
 PROXIES = ["10.0.0.0/8", "fd00::1"]
@@ -75,6 +75,14 @@ class GetClientIpTest(SimpleTestCase):
             for _ in range(3):
                 self.assert_client_ip("203.0.113.7", HTTP_X_FORWARDED_FOR="203.0.113.7")
         self.assertEqual(len(logs.records), 1)
+
+    def test_for_logging_uses_the_client_ip(self):
+        self.assertEqual(get_client_ip_for_logging(make_request(HTTP_X_FORWARDED_FOR="203.0.113.7")), "203.0.113.7")
+
+    def test_for_logging_without_remote_addr_is_unknown(self):
+        request = make_request()
+        del request.META["REMOTE_ADDR"]
+        self.assertEqual(get_client_ip_for_logging(request), "unknown")
 
 
 @override_settings(TRUSTED_PROXIES=PROXIES, MASK_IPS_FOR_ACTIONS=False)
