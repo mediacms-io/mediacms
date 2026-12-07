@@ -173,7 +173,6 @@ class MediaListableTests(TestCase):
         self.assertFalse(create_media(self.user, title="encoding", encoding_status="running").listable)
 
     def test_successful_preview_is_listable_when_using_original_playback(self):
-        EncodeProfile.objects.exclude(name="preview").update(active=False)
         media = create_media(self.user, filename=SMALL_VIDEO, title="preview only", state="public", is_reviewed=True, encoding_status="pending")
 
         preview = EncodeProfile.objects.get(name="preview", active=True)
@@ -186,10 +185,13 @@ class MediaListableTests(TestCase):
         self.assertTrue(media.listable)
         self.assertEqual(media.encodings_info["0-original"]["h264"]["url"], helpers.url_from_path(media.media_file.path))
 
-    def test_preview_does_not_make_video_listable_while_regular_profiles_are_active(self):
+    def test_preview_does_not_make_video_listable_while_regular_encoding_is_pending(self):
         media = create_media(self.user, filename=SMALL_VIDEO, title="still processing", state="public", is_reviewed=True, encoding_status="pending")
 
         preview = EncodeProfile.objects.get(name="preview", active=True)
+        regular_profile = EncodeProfile.objects.get(name="h264-240", active=True)
+        Encoding.objects.create(media=media, profile=regular_profile, status="pending")
+
         encoding = Encoding(media=media, profile=preview, status="success")
         encoding.media_file.save("preview.mp4", ContentFile(b"preview"), save=False)
         encoding.save()
