@@ -106,13 +106,13 @@ class UserModelTest(TestCase):
         self.assertEqual(stored.getpixel((0, 0))[3], 0)
         self.assertEqual(stored.getpixel((100, 100))[3], 255)
 
-    def test_jpeg_logo_is_stored_as_png(self):
+    def test_jpeg_logo_stays_jpeg(self):
         user = make_user("jpeglogo")
         user.logo.save("logo.jpg", rgb_jpeg(), save=True)
         user.refresh_from_db()
-        self.assertTrue(user.logo.name.endswith(".png"))
+        self.assertTrue(user.logo.name.endswith(".jpg"))
         stored = Image.open(user.logo.path)
-        self.assertEqual(stored.format, "PNG")
+        self.assertEqual(stored.format, "JPEG")
         self.assertEqual(stored.size, (200, 200))
 
     def test_save_strips_html_from_text_fields(self):

@@ -20,7 +20,6 @@ class User(AbstractUser):
         upload_to="userlogos/%Y/%m/%d",
         processors=[ResizeToFill(200, 200)],
         default="userlogos/user.jpg",
-        format="PNG",
         options={"quality": 75},
         blank=True,
     )
@@ -249,7 +248,6 @@ class Channel(models.Model):
         upload_to="userlogos/%Y/%m/%d",
         processors=[ResizeToFill(900, 200)],
         default="userlogos/banner.jpg",
-        format="PNG",
         options={"quality": 85},
         blank=True,
     )
