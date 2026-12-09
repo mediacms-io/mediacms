@@ -6,6 +6,8 @@
 const PlayerConfig = {
     nativeControlsForTouch: false,
 
+    playbackRates: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3],
+
     // Progress bar configuration
     progressBar: {
         // Position for non-touch devices: 'default', 'top', or 'bottom'
@@ -43,5 +45,12 @@ const PlayerConfig = {
         mobileFontSize: 13,
     },
 };
+
+export function playbackSpeedOptions() {
+    return PlayerConfig.playbackRates.map((value) => ({
+        label: value === 1 ? 'Normal' : `${value}`,
+        value,
+    }));
+}
 
 export default PlayerConfig;

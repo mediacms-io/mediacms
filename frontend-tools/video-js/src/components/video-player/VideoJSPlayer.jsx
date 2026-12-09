@@ -1096,7 +1096,7 @@ function VideoJSPlayer({ videoId = 'default-video', showTitle = true, showRelate
                     noUITitleAttributes: true,
 
                     // Array of playback speed options (e.g., [0.5, 1, 1.5, 2])
-                    playbackRates: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2],
+                    playbackRates: PlayerConfig.playbackRates,
 
                     // Prefer non-fullscreen playback on mobile
                     playsinline: true,
