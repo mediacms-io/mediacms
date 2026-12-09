@@ -599,7 +599,7 @@ To keep the list layout (default behavior):
 TAG_CATEGORY_SEARCH_GRID = False
 ```
 
-This setting does not change the `/tags` and `/categories` index pages, which already use the grid, and it does not change plain text search results.
+This setting does not change the `/tags` and `/categories` index pages, which already use the grid, and it does not change plain text search results. A text query combined with a tag or category (for example `/search?q=foo&t=bar`) uses the grid as well.
 
 ### 5.32 Running behind a reverse proxy
 

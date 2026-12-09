@@ -11,8 +11,7 @@ import { Page } from './_Page';
 import { translateString, inEmbeddedApp } from '../utils/helpers/';
 
 export function searchResultsLayout(searchTags, searchCategories) {
-  const listings = window.MediaCMS && window.MediaCMS.features && window.MediaCMS.features.listings;
-  const useGrid = !!(listings && listings.tagCategorySearchGrid && (searchTags || searchCategories));
+  const useGrid = !!(window.MediaCMS.features.listings.tagCategorySearchGrid && (searchTags || searchCategories));
   return {
     className: useGrid ? 'search-results-wrap items-list-ver' : 'search-results-wrap items-list-hor',
     horizontalItemsOrientation: !useGrid,
