@@ -40,11 +40,6 @@ class SAMLAccountAdapter(DefaultSocialAccountAdapter):
     def save_user(self, request, sociallogin, form=None):
         user = super().save_user(request, sociallogin, form)
         # Runs after new user is created
-        logger.info(
-            "SAML user created - user_id=%s, provider=%s",
-            user.id if user.id else None,
-            sociallogin.account.provider,
-        )
         perform_user_actions(user, sociallogin.account)
         return user
 
@@ -57,7 +52,7 @@ def social_account_updated(sender, request, sociallogin, **kwargs):
     common_fields = sociallogin.data
     logger.info(
         "SAML user updated - user_id=%s, provider=%s",
-        user.id if user.id else None,
+        user.id,
         sociallogin.account.provider,
     )
     perform_user_actions(user, sociallogin.account, common_fields)
@@ -76,7 +71,7 @@ def perform_user_actions(user, social_account, common_fields=None):
         if fields_to_update:
             logger.debug(
                 "Updating user fields from SAML - user_id=%s, fields=%s",
-                user.id if user.id else None,
+                user.id,
                 fields_to_update,
             )
             user.save(update_fields=fields_to_update)
@@ -109,14 +104,13 @@ def add_user_logo(user, extra_data, saml_configuration=None):
             image_content = ContentFile(image_data)
             user.logo.save('user.jpg', image_content, save=True)
             logger.debug(
-                "SAML user logo added - user_id=%s, username=%s",
-                user.id if user.id else None,
-                user.username,
+                "SAML user logo added - user_id=%s",
+                user.id,
             )
     except Exception as e:
         logger.exception(
             "Error adding SAML user logo - user_id=%s, error=%s",
-            user.id if user.id else None,
+            user.id,
             str(e),
         )
     return True
@@ -126,7 +120,7 @@ def handle_role_mapping(user, extra_data, social_app, saml_configuration):
     if not saml_configuration:
         logger.debug(
             "SAML role mapping skipped - no configuration - user_id=%s, provider=%s",
-            user.id if user.id else None,
+            user.id,
             social_app.provider if social_app else None,
         )
         return False
@@ -142,7 +136,7 @@ def handle_role_mapping(user, extra_data, social_app, saml_configuration):
         rbac_groups = RBACGroup.objects.filter(identity_provider=social_app, uid__in=groups)
         logger.debug(
             "SAML groups found - user_id=%s, group_count=%s, group_ids=%s",
-            user.id if user.id else None,
+            user.id,
             len(groups),
             groups,
         )
@@ -160,7 +154,7 @@ def handle_role_mapping(user, extra_data, social_app, saml_configuration):
             user.set_role_from_mapping(global_role.map_to)
             logger.info(
                 "SAML global role mapped - user_id=%s, role=%s, mapped_to=%s",
-                user.id if user.id else None,
+                user.id,
                 role,
                 global_role.map_to,
             )
@@ -171,7 +165,7 @@ def handle_role_mapping(user, extra_data, social_app, saml_configuration):
                 role = group_role.map_to
                 logger.debug(
                     "SAML group role mapped - user_id=%s, role=%s, mapped_to=%s",
-                    user.id if user.id else None,
+                    user.id,
                     role,
                     group_role.map_to,
                 )
@@ -179,7 +173,7 @@ def handle_role_mapping(user, extra_data, social_app, saml_configuration):
     except Exception as e:
         logger.exception(
             "Error processing SAML role mapping - user_id=%s, role_key=%s, error=%s",
-            user.id if user.id else None,
+            user.id,
             saml_configuration.role if saml_configuration else None,
             str(e),
         )
@@ -194,7 +188,7 @@ def handle_role_mapping(user, extra_data, social_app, saml_configuration):
             membership.save(update_fields=["role"])
             logger.info(
                 "SAML RBAC membership role updated - user_id=%s, group_id=%s, old_role=%s, new_role=%s",
-                user.id if user.id else None,
+                user.id,
                 rbac_group.id,
                 old_role,
                 role,
@@ -205,14 +199,14 @@ def handle_role_mapping(user, extra_data, social_app, saml_configuration):
                 membership = RBACMembership.objects.create(user=user, rbac_group=rbac_group, role=role)
                 logger.info(
                     "SAML RBAC membership created - user_id=%s, group_id=%s, role=%s",
-                    user.id if user.id else None,
+                    user.id,
                     rbac_group.id,
                     role,
                 )
             except Exception as e:
                 logger.exception(
                     "Error creating SAML RBAC membership - user_id=%s, group_id=%s, role=%s, error=%s",
-                    user.id if user.id else None,
+                    user.id,
                     rbac_group.id,
                     role,
                     str(e),
@@ -224,7 +218,7 @@ def handle_role_mapping(user, extra_data, social_app, saml_configuration):
             if group not in rbac_groups:
                 logger.info(
                     "Removing user from SAML group - user_id=%s, group_id=%s",
-                    user.id if user.id else None,
+                    user.id,
                     group.id,
                 )
                 group.members.remove(user)

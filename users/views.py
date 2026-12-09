@@ -45,7 +45,6 @@ def get_user(username):
         user = User.objects.get(username=username)
         return user
     except User.DoesNotExist:
-        logger.debug("User not found - username=%s", username)
         return None
 
 
@@ -332,11 +331,9 @@ class UserDetail(APIView):
             # has_object_permission() after has_permission has succeeded
             self.check_object_permissions(self.request, user)
             return user
-        except PermissionDenied as e:
-            logger.warning("Caught exception: type=%s, message=%s", type(e).__name__, str(e))
+        except PermissionDenied:
             return Response({"detail": "not enough permissions"}, status=status.HTTP_400_BAD_REQUEST)
-        except User.DoesNotExist as e:
-            logger.warning("Caught exception: type=%s, message=%s", type(e).__name__, str(e))
+        except User.DoesNotExist:
             return Response({"detail": "user does not exist"}, status=status.HTTP_400_BAD_REQUEST)
 
     @swagger_auto_schema(

@@ -6,7 +6,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 
-from files.helpers import get_client_ip_for_logging
+from files.helpers import get_client_ip
 from files.methods import get_interactive_email_connection
 
 logger = logging.getLogger(__name__)
@@ -42,17 +42,10 @@ class MyAccountAdapter(DefaultAccountAdapter):
         msg.connection = get_interactive_email_connection()
         msg.send(fail_silently=False)
 
-    def respond_user_inactive(self, request, user):
-        logger.warning(
-            "Login failed (django-allauth) - user_inactive, ip=%s",
-            get_client_ip_for_logging(request) if request else 'unknown',
-        )
-        return super().respond_user_inactive(request, user)
-
     def authentication_failed(self, request, **credentials):
         logger.warning(
             "Login failed (django-allauth) - invalid_credentials, ip=%s",
-            get_client_ip_for_logging(request) if request else 'unknown',
+            get_client_ip(request),
         )
         return super().authentication_failed(request, **credentials)
 
@@ -61,6 +54,6 @@ class MyAccountAdapter(DefaultAccountAdapter):
             logger.warning(
                 "Login of unapproved user (django-allauth) - user_id=%s, ip=%s",
                 user.id,
-                get_client_ip_for_logging(request) if request else 'unknown',
+                get_client_ip(request),
             )
         return super().pre_login(request, user, **kwargs)

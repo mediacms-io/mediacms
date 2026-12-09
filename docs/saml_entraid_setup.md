@@ -278,7 +278,7 @@ You can use the returned XML data from this URL to confirm that MediaCMS is conf
 
 #### Checking Logs for SAML Authentication Failures
 
-MediaCMS logs SAML login failures with the organization slug and the client IP. Those warnings are written to the application log (`logs/debug.log` by default). Look for entries like:
+MediaCMS logs SAML login failures with the organization slug and the client IP. Those warnings are printed to the console (`docker logs`). Look for entries like:
 
 - `Error processing SAML ACS response: <errors>: <reason> - organization_slug=<slug>, ip=<ip>`
 - `Login failed (SAML) - authentication_cancelled, organization_slug=<slug>, ip=<ip>`

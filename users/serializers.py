@@ -6,7 +6,7 @@ from rest_framework import serializers
 from rest_framework.authtoken.models import Token
 
 from cms.authentication import NOT_APPROVED_MESSAGE
-from files.helpers import get_client_ip_for_logging
+from files.helpers import get_client_ip
 from files.methods import is_mediacms_editor
 
 from .models import User
@@ -133,8 +133,7 @@ class LoginSerializer(serializers.Serializer):
         if password is None:
             raise serializers.ValidationError('password is required to log in.')
 
-        request = self.context.get('request')
-        client_ip = get_client_ip_for_logging(request) if request else 'unknown'
+        client_ip = get_client_ip(self.context['request'])
 
         user = authenticate(username=username_or_email, password=password)
 
@@ -143,7 +142,6 @@ class LoginSerializer(serializers.Serializer):
             raise serializers.ValidationError('User not found.')
 
         if not user.is_active:
-            logger.warning("Login failed - user_inactive, ip=%s", client_ip)
             raise serializers.ValidationError('User has been deactivated.')
 
         if settings.USERS_NEEDS_TO_BE_APPROVED and not user.is_superuser and not user.is_approved:

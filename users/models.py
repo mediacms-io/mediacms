@@ -6,7 +6,6 @@ from allauth.account.signals import (
     password_reset,
     user_logged_in,
     user_logged_out,
-    user_signed_up,
 )
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
@@ -21,7 +20,7 @@ from imagekit.models import ProcessedImageField
 from imagekit.processors import ResizeToFill
 
 import files.helpers as helpers
-from files.helpers import get_client_ip_for_logging
+from files.helpers import get_client_ip
 from files.models import Category, Media, MediaPermission, Tag
 from rbac.models import RBACGroup
 
@@ -374,7 +373,7 @@ Visit user profile page at %s
 
 @receiver(user_logged_in, weak=False)
 def log_user_login(sender, request, user, **kwargs):
-    client_ip = get_client_ip_for_logging(request) if request else 'unknown'
+    client_ip = get_client_ip(request) if request else None
     logger.info(
         "Login successful (django-allauth) - user_id=%s, ip=%s",
         user.id,
@@ -393,7 +392,7 @@ def log_user_logout(sender, request, user, **kwargs):
 
 @receiver(password_reset, weak=False)
 def log_password_reset(sender, request, user, **kwargs):
-    client_ip = get_client_ip_for_logging(request) if request else 'unknown'
+    client_ip = get_client_ip(request) if request else None
     logger.info(
         "Password reset requested - user_id=%s, ip=%s",
         user.id if user else None,
@@ -412,19 +411,9 @@ def log_email_confirmed(sender, request, email_address, **kwargs):
 
 @receiver(password_changed, weak=False)
 def log_password_changed(sender, request, user, **kwargs):
-    client_ip = get_client_ip_for_logging(request) if request else 'unknown'
+    client_ip = get_client_ip(request) if request else None
     logger.info(
         "Password changed - user_id=%s, ip=%s",
-        user.id if user else None,
-        client_ip,
-    )
-
-
-@receiver(user_signed_up, weak=False)
-def log_account_signup(sender, request, user, **kwargs):
-    client_ip = get_client_ip_for_logging(request) if request else 'unknown'
-    logger.info(
-        "Account signup (django-allauth) - user_id=%s, ip=%s",
         user.id if user else None,
         client_ip,
     )
@@ -456,18 +445,6 @@ def delete_content(sender, instance, **kwargs):
     """Delete user related content
     Upon user deletion
     """
-    media_count = Media.objects.filter(user=instance).count()
-    tag_count = Tag.objects.filter(user=instance).count()
-    category_count = Category.objects.filter(user=instance).count()
-
-    logger.info(
-        "User deletion - user_id=%s, media_count=%s, tag_count=%s, category_count=%s",
-        instance.id,
-        media_count,
-        tag_count,
-        category_count,
-    )
-
     Media.objects.filter(user=instance).delete()
     Tag.objects.filter(user=instance).delete()
     Category.objects.filter(user=instance).delete()
