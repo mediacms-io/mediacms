@@ -1,5 +1,11 @@
 # Changelog
 
+## [9.10.1](https://github.com/mediacms-io/mediacms/compare/v9.10.0...v9.10.1) (2026-12-09)
+
+### Bug Fixes
+
+* 9 dec 2026 fixes ([#1676](https://github.com/mediacms-io/mediacms/issues/1676)) ([67d7d7e](https://github.com/mediacms-io/mediacms/commit/67d7d7e104d0ea667bd215f1fd22a86b84ac189d))
+
 ## [9.10.0](https://github.com/mediacms-io/mediacms/compare/v9.9.4...v9.10.0) (2026-12-09)
 
 ### Features
