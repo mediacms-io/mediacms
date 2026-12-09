@@ -149,9 +149,12 @@ class CustomChaptersOverlay extends Component {
         const chapterTitle = document.createElement('div');
         chapterTitle.className = 'chapter-title';
         chapterTitle.innerHTML = `
-            <h3><a href="#">${this.seriesTitle}</a></h3>
-            <p><a href="#">${this.channelName}</a> <span>1 / ${this.chaptersData.length}</span></p>
+            <h3><a href="#"></a></h3>
+            <p><a href="#"></a> <span>1 / ${this.chaptersData.length}</span></p>
         `;
+        const [seriesLink, channelLink] = chapterTitle.querySelectorAll('a');
+        seriesLink.textContent = this.seriesTitle;
+        channelLink.textContent = this.channelName;
         playlistTitle.appendChild(chapterTitle);
 
         // Store reference to the current chapter span for dynamic updates

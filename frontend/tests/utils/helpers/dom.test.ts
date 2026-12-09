@@ -4,6 +4,7 @@ import {
     addClassname,
     hasClassname,
     BrowserEvents,
+    escapeHtml,
 } from '../../../src/static/js/utils/helpers/dom';
 
 declare global {
@@ -215,6 +216,21 @@ describe('js/utils/helpers', () => {
                 expect(hasClassname(el, 'two')).toBe(false); // Should not match within two-three
                 expect(hasClassname(el, 'two-three')).toBe(true);
             });
+        });
+    });
+
+    describe('escapeHtml', () => {
+        test('Escapes the characters that start markup or attribute values', () => {
+            expect(escapeHtml(`<img src=x onerror="alert('1')"> & co`)).toBe('&lt;img src=x onerror=&quot;alert(&#39;1&#39;)&quot;&gt; &amp; co');
+        });
+
+        test('Leaves plain text alone', () => {
+            expect(escapeHtml('see 1:02:03\nthen more')).toBe('see 1:02:03\nthen more');
+        });
+
+        test('Treats missing values as empty text', () => {
+            expect(escapeHtml(undefined)).toBe('');
+            expect(escapeHtml(null)).toBe('');
         });
     });
 });

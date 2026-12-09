@@ -212,6 +212,16 @@ class MediaAuthPathBindingTest(TestCase):
             uri = f"/media/{subtitle.subtitle_file.name}{suffix}"
             self.assertEqual(self._auth(uri).status_code, 403, f"authorized via {suffix!r}")
 
+    def test_a_uid_after_a_hash_cannot_authorize_a_private_file(self):
+        private, public = self.private_media.uid.hex, self.public_media.uid.hex
+        for path in [
+            f"/media/{self.private_media.media_file.name}",
+            f"/media/encoded/23/owner/{private}.{private}.test_image.png.mp4",
+            f"/media/original/thumbnails/user/owner/{private}_x.test_image.png.jpg",
+        ]:
+            for suffix in [f"#/{public}", f"%23/{public}"]:
+                self.assertEqual(self._auth(f"{path}{suffix}").status_code, 403, f"authorized {path}{suffix}")
+
     def test_a_query_string_does_not_change_an_honest_decision(self):
         uri = f"/media/encoded/23/stranger/{self.public_media.uid.hex}.mp4"
         self.assertEqual(self._auth(uri).status_code, 204)

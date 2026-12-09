@@ -177,7 +177,8 @@ def media_auth(request):
     uri = request.META.get("HTTP_X_ORIGINAL_URI", "")
     path = _decoded_path(uri)
 
-    if _has_traversal(path):
+    # nginx serves the file named before a raw "#" while this view would decide on what follows it; browsers never send one
+    if "#" in path or _has_traversal(path):
         return HttpResponse(status=403)
 
     relpath = _relpath(path)

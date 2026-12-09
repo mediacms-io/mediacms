@@ -43,8 +43,8 @@ class AutoplayCountdownOverlay extends Component {
             <div class="autoplay-countdown-content">
                 <div class="countdown-label">Up Next</div>
                 
-                <div class="next-video-title">${nextVideoTitle}</div>
-                ${this.nextVideoData?.author ? `<div class="next-video-author">${this.nextVideoData.author}</div>` : ''}
+                <div class="next-video-title"></div>
+                ${this.nextVideoData?.author ? '<div class="next-video-author"></div>' : ''}
                 
                 <div class="circular-countdown">
                     <svg class="countdown-circle" viewBox="0 0 100 100" width="100" height="100">
@@ -63,6 +63,10 @@ class AutoplayCountdownOverlay extends Component {
                 </span>
             </div>
         `;
+        overlay.querySelector('.next-video-title').textContent = nextVideoTitle;
+        if (this.nextVideoData?.author) {
+            overlay.querySelector('.next-video-author').textContent = this.nextVideoData.author;
+        }
 
         // Add event listeners with explicit binding
         const circularCountdown = overlay.querySelector('.circular-countdown');

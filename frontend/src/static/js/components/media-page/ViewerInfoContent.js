@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { siteConfig } from '../../utils/contexts/';
 import { PageStore, MediaPageStore } from '../../utils/stores/';
 import { PageActions } from '../../utils/actions/';
-import { formatInnerLink, inEmbeddedApp, publishedOnDate } from '../../utils/helpers/';
+import { escapeHtml, formatInnerLink, inEmbeddedApp, publishedOnDate } from '../../utils/helpers/';
 import CommentsList from '../comments/Comments';
 import { replaceString } from '../../utils/helpers/';
 import { translateString } from '../../utils/helpers/';
@@ -179,7 +179,7 @@ export default function ViewerInfoContent(props) {
                     {(!hasSummary || isContentVisible) && description ? (
                         <div
                             className="media-content-description"
-                            dangerouslySetInnerHTML={{ __html: setTimestampAnchors(description) }}
+                            dangerouslySetInnerHTML={{ __html: setTimestampAnchors(escapeHtml(description)) }}
                         ></div>
                     ) : null}
                     {hasSummary ? (

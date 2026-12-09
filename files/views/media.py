@@ -321,7 +321,7 @@ class MediaList(APIView):
     def post(self, request, format=None):
         # Add new media
 
-        media_file = request.data.get("media_file")
+        media_file = request.FILES.get("media_file")
         if not media_file:
             return Response({"media_file": ["No file was submitted."]}, status=status.HTTP_400_BAD_REQUEST)
 
