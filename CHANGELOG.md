@@ -1,5 +1,11 @@
 # Changelog
 
+## [9.10.0](https://github.com/mediacms-io/mediacms/compare/v9.9.4...v9.10.0) (2026-12-09)
+
+### Features
+
+* add 2.5x and 3x video playback speeds ([#1671](https://github.com/mediacms-io/mediacms/issues/1671)) ([5c23bed](https://github.com/mediacms-io/mediacms/commit/5c23bedfabda6148184a6e8bf102306eb94db514))
+
 ## [9.9.4](https://github.com/mediacms-io/mediacms/compare/v9.9.3...v9.9.4) (2026-12-09)
 
 ### Bug Fixes
