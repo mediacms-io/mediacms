@@ -881,9 +881,10 @@ def contains_cjk(text):
 def prepare_media_search_filter(raw_query):
     """Build a Q filter for media search.
 
-    Latin tokens keep Postgres FTS prefix matching (term:*). Tokens that
-    contain CJK characters use title/description substring matching so
-    mid-string queries work in scripts without word spaces.
+    Every token keeps Postgres FTS prefix matching (term:*), which also covers
+    tags, categories, the author and subtitles. Tokens that contain CJK
+    characters additionally match as a substring of the title or description
+    so mid-string queries work in scripts without word spaces.
 
     :param raw_query: str - user search query
     :return: django.db.models.Q or None if there is nothing to filter on
@@ -897,10 +898,9 @@ def prepare_media_search_filter(raw_query):
 
     combined = None
     for part in q_parts:
+        part_filter = Q(search=SearchQuery(part + ":*", search_type="raw"))
         if contains_cjk(part):
-            part_filter = Q(title__icontains=part) | Q(description__icontains=part)
-        else:
-            part_filter = Q(search=SearchQuery(part + ":*", search_type="raw"))
+            part_filter |= Q(title__icontains=part) | Q(description__icontains=part)
         combined = part_filter if combined is None else combined & part_filter
     return combined
 
