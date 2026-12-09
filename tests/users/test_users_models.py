@@ -11,6 +11,7 @@ from django.core import mail
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import RequestFactory, TestCase, override_settings
+from django.urls import reverse
 from PIL import Image
 
 from files import methods
@@ -388,6 +389,22 @@ class AccountAdapterTest(TestCase):
         confirmation = EmailConfirmationHMAC(address)
         url = self.adapter.get_email_confirmation_url(RequestFactory().get("/"), confirmation)
         self.assertEqual(url, f"https://portal.example.com/accounts/confirm-email/{confirmation.key}/")
+
+    @override_settings(SSL_FRONTEND_HOST="https://portal.example.com")
+    def test_password_reset_link_ignores_the_request_host(self):
+        request = RequestFactory().post("/accounts/password/reset/", HTTP_HOST="evil.example")
+        url = MyAccountAdapter(request).get_reset_password_from_key_url("3-abc/def")
+        self.assertEqual(url, "https://portal.example.com/accounts/password/reset/key/3-abc/def/")
+
+    @override_settings(SSL_FRONTEND_HOST="https://portal.example.com")
+    def test_password_reset_email_points_at_the_public_host_whatever_the_request_host(self):
+        user = make_user("resetvictim")
+        mail.outbox = []
+        response = self.client.post(reverse("account_reset_password"), {"email": user.email}, HTTP_HOST="evil.example")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("https://portal.example.com/accounts/password/reset/key/", mail.outbox[0].body)
+        self.assertNotIn("evil.example", mail.outbox[0].body)
 
     def test_send_mail_renders_and_sends_the_template(self):
         user = make_user("reset")

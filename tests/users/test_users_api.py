@@ -203,6 +203,13 @@ class UserDetailApiTest(TestCase):
         self.assertTrue(self.owner.logo.name.endswith(".jpg"))
         self.assertEqual((self.owner.logo.width, self.owner.logo.height), (200, 200))
 
+    def test_a_logo_sent_as_a_text_field_is_ignored(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(self.url(self.owner), {"logo": "original/user/someone/file.png"}, format="multipart")
+        self.assertEqual(response.status_code, 201)
+        self.owner.refresh_from_db()
+        self.assertEqual(self.owner.logo.name, "userlogos/user.jpg")
+
     def test_user_cannot_edit_someone_elses_profile(self):
         self.client.force_authenticate(self.other)
         response = self.client.post(self.url(self.owner), {"name": "Hacked"}, format="multipart")

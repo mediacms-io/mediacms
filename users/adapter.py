@@ -1,3 +1,5 @@
+from urllib.parse import quote
+
 from allauth.account.adapter import DefaultAccountAdapter
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -10,6 +12,11 @@ class MyAccountAdapter(DefaultAccountAdapter):
     def get_email_confirmation_url(self, request, emailconfirmation):
         url = reverse("account_confirm_email", args=[emailconfirmation.key])
         return settings.SSL_FRONTEND_HOST + url
+
+    def get_reset_password_from_key_url(self, key):
+        # allauth builds this from the request's Host header, which the client controls
+        path = reverse("account_reset_password_from_key", kwargs={"uidb36": "UID", "key": "KEY"}).replace("UID-KEY", quote(key))
+        return settings.SSL_FRONTEND_HOST + path
 
     def clean_email(self, email):
         if "@" not in email:

@@ -143,6 +143,34 @@ describe('components/comments', () => {
             unmount();
         });
 
+        test('A tag left open in a comment is shown as text, not turned into HTML by the line break or timestamp link', () => {
+            const payload = '<img src=x onerror=alert(1) 0:05\n<img src=y onerror=alert(2)';
+            mediaStore.__set('media-comments', [comment('x', '2024-03-01T00:00:00Z', payload)]);
+            const { container, unmount } = renderIntoContainer(<CommentsList />);
+            const inner = container.querySelector('.comment-text-inner') as HTMLElement;
+            expect(inner.querySelector('img')).toBeNull();
+            expect(inner.textContent).toBe('<img src=x onerror=alert(1) 0:05<img src=y onerror=alert(2)');
+            expect(Array.from(inner.querySelectorAll('a.video-timestamp')).map((a) => a.textContent)).toEqual(['0:05']);
+            expect(inner.querySelectorAll('br')).toHaveLength(1);
+            unmount();
+        });
+
+        test('Reloading comments keeps their text and timestamp links as they were', () => {
+            mediaStore.__set('media-comments', [comment('c', '2024-03-01T00:00:00Z', 'Tom & Jerry at 4:05')]);
+            const { container, unmount } = renderIntoContainer(<CommentsList />);
+            act(() => {
+                mediaStore.emit('comments_load');
+            });
+            act(() => {
+                mediaStore.emit('comment_submit', 'c');
+            });
+            const inner = container.querySelector('.comment-text-inner') as HTMLElement;
+            expect(inner.textContent).toBe('Tom & Jerry at 4:05');
+            expect(inner.querySelectorAll('a.video-timestamp')).toHaveLength(1);
+            expect(mediaStore.get('media-comments')[0].text).toBe('Tom & Jerry at 4:05');
+            unmount();
+        });
+
         test('Submit and delete failures and deletions notify after a delay', () => {
             const { unmount } = renderIntoContainer(<CommentsList />);
             act(() => {

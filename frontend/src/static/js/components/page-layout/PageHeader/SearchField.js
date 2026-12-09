@@ -4,7 +4,7 @@ import { linksConfig } from '../../../utils/contexts/';
 import { PageStore, SearchFieldStore } from '../../../utils/stores/';
 import { SearchFieldActions } from '../../../utils/actions/';
 import { MaterialIcon, PopupMain } from '../../_shared';
-import { translateString } from '../../../utils/helpers/';
+import { escapeHtml, translateString } from '../../../utils/helpers/';
 
 import './SearchField.scss';
 
@@ -254,7 +254,6 @@ export function SearchField(props) {
 
       i = 0;
       while (i < arr.length) {
-        itemTxt = arr[i];
         pos = indexesOf(arr[i], val, false);
 
         // NOTE: Disabled to allow display results that don't include the query string (eg. found by tag name).
@@ -263,18 +262,16 @@ export function SearchField(props) {
           continue;
         }*/
 
-        if (pos.length) {
-          j = pos.length - 1;
-          while (j >= 0) {
-            itemTxt =
-              itemTxt.substring(0, pos[j]) +
-              '<b>' +
-              itemTxt.substring(pos[j], pos[j] + val.length) +
-              '</b>' +
-              itemTxt.substring(pos[j] + val.length);
-            j--;
+        itemTxt = '';
+        j = 0;
+        for (const start of pos) {
+          if (start < j) {
+            continue;
           }
+          itemTxt += escapeHtml(arr[i].substring(j, start)) + '<b>' + escapeHtml(arr[i].substring(start, start + val.length)) + '</b>';
+          j = start + val.length;
         }
+        itemTxt += escapeHtml(arr[i].substring(j));
 
         useItems.push([arr[i], itemTxt]);
         i += 1;

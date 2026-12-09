@@ -1,3 +1,4 @@
+import os
 from datetime import timedelta
 
 from allauth.account.models import EmailAddress
@@ -41,6 +42,15 @@ class MediaUploadTest(TestCase):
         response = self.client.post(MEDIA_LIST_URL, {"title": "empty", "media_file": ""}, format="multipart")
         self.assertEqual(response.status_code, 400)
         self.assertFalse(Media.objects.filter(user=self.user).exists())
+
+    def test_a_path_sent_as_a_text_field_is_not_stored_as_the_media_file(self):
+        victim = Media.objects.get(friendly_token=self.upload(title="victim").data["friendly_token"])
+        attacker = APIClient()
+        attacker.force_authenticate(create_account())
+        response = attacker.post(MEDIA_LIST_URL, {"title": "innocent", "media_file": victim.media_file.name}, format="multipart")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(list(Media.objects.values_list("pk", flat=True)), [victim.pk])
+        self.assertTrue(os.path.exists(victim.media_file.path))
 
     def test_authenticated_user_uploads_an_image(self):
         response = self.upload(title="api upload", description="uploaded through the api")

@@ -367,7 +367,7 @@ class UserDetail(APIView):
 
         serializer = UserDetailSerializer(user, data=request.data, context={"request": request})
         if serializer.is_valid():
-            logo = request.data.get("logo")
+            logo = request.FILES.get("logo")
             if logo:
                 serializer.save(logo=logo)
             else:
