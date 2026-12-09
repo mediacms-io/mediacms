@@ -309,12 +309,13 @@ class MediaSearchFilterTests(SimpleTestCase):
         self.assertIsNone(helpers.prepare_media_search_filter(""))
         self.assertIsNone(helpers.prepare_media_search_filter("the"))
 
-    def test_prepare_media_search_filter_uses_icontains_for_cjk_tokens(self):
+    def test_prepare_media_search_filter_adds_icontains_for_cjk_tokens(self):
         search_filter = helpers.prepare_media_search_filter("京都")
-        children = search_filter.children
-        self.assertEqual(len(children), 2)
-        self.assertIn(("title__icontains", "京都"), children)
-        self.assertIn(("description__icontains", "京都"), children)
+        self.assertEqual(search_filter.connector, "OR")
+        fields = [child[0] for child in search_filter.children]
+        self.assertEqual(fields, ["search", "title__icontains", "description__icontains"])
+        self.assertIn(("title__icontains", "京都"), search_filter.children)
+        self.assertIn(("description__icontains", "京都"), search_filter.children)
 
     def test_prepare_media_search_filter_strips_operators_before_building_q(self):
         search_filter = helpers.prepare_media_search_filter("京&都")

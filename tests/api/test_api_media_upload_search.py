@@ -307,7 +307,11 @@ class MediaSearchCJKTest(TestCase):
         cls.latin = create_media(cls.owner, title="Zebra ancient", state="public")
         cls.desc = create_media(cls.owner, title="Plain latin title", description="案内は東京都庁です", state="public")
         cls.mixed = create_media(cls.owner, title="京都 festival", state="public")
-        for media in (cls.infix, cls.prefix, cls.latin, cls.desc, cls.mixed):
+        cls.tagged = create_media(cls.owner, title="Plain tagged title", state="public")
+        cls.tagged.tags.add(Tag.objects.create(title="京都旅行", user=cls.owner))
+        cls.categorized = create_media(cls.owner, title="Plain categorized title", state="public")
+        cls.categorized.category.add(Category.objects.create(title="京都グルメ", user=cls.owner))
+        for media in (cls.infix, cls.prefix, cls.latin, cls.desc, cls.mixed, cls.tagged, cls.categorized):
             media.update_search_vector()
 
     def search(self, **params):
@@ -327,6 +331,11 @@ class MediaSearchCJKTest(TestCase):
 
     def test_cjk_infix_match_in_description(self):
         self.assertIn("Plain latin title", self.found(q="東京都庁"))
+
+    def test_cjk_query_still_matches_tags_and_categories(self):
+        found = self.found(q="京都")
+        self.assertIn("Plain tagged title", found)
+        self.assertIn("Plain categorized title", found)
 
     def test_latin_prefix_matching_is_unchanged(self):
         self.assertIn("Zebra ancient", self.found(q="ancie"))
