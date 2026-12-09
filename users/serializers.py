@@ -4,6 +4,7 @@ from rest_framework import serializers
 from rest_framework.authtoken.models import Token
 
 from cms.authentication import NOT_APPROVED_MESSAGE
+from files.methods import is_mediacms_editor
 
 from .models import User
 
@@ -21,6 +22,13 @@ class UserSerializer(serializers.ModelSerializer):
 
     def get_thumbnail_url(self, obj):
         return self.context["request"].build_absolute_uri(obj.thumbnail_url())
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if not is_mediacms_editor(self.context["request"].user):
+            for field in ("advancedUser", "is_editor", "is_manager", "email_is_verified", "email"):
+                data.pop(field, None)
+        return data
 
     class Meta:
         model = User
