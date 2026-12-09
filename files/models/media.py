@@ -341,7 +341,6 @@ class Media(models.Model):
 
             self.state = helpers.get_default_state(user=self.user)
 
-        # condition to appear on listings
         if self.state == "public" and self.encoding_status == "success" and self.is_reviewed is True:
             self.listable = True
         else:
@@ -690,19 +689,38 @@ class Media(models.Model):
 
     def set_encoding_status(self):
         """Set encoding_status for videos
-        Set success if at least one mp4 or webm exists
+        Set success if at least one regular rendition or preview-only original playback exists.
         """
-        mp4_statuses = set(encoding.status for encoding in self.encodings.filter(profile__extension="mp4", chunk=False).exclude(profile__name=PREVIEW_PROFILE_NAME))
-        webm_statuses = set(encoding.status for encoding in self.encodings.filter(profile__extension="webm", chunk=False))
+        regular_statuses = set()
+        preview_statuses = set()
+        regular_encoding_exists = self.encodings.exclude(profile__name=PREVIEW_PROFILE_NAME).exists()
+        encodings = self.encodings.filter(chunk=False).values_list("status", "profile__extension", "profile__name")
+        for status, extension, profile_name in encodings:
+            if profile_name == PREVIEW_PROFILE_NAME:
+                preview_statuses.add(status)
+            elif extension in ["mp4", "webm"]:
+                regular_statuses.add(status)
 
-        if not mp4_statuses and not webm_statuses:
-            encoding_status = "pending"
-        elif "success" in mp4_statuses or "success" in webm_statuses:
+        if "success" in regular_statuses:
             encoding_status = "success"
-        elif "running" in mp4_statuses or "running" in webm_statuses:
+        elif "running" in regular_statuses:
             encoding_status = "running"
-        else:
+        elif "pending" in regular_statuses:
+            encoding_status = "pending"
+        elif regular_statuses:
             encoding_status = "fail"
+        elif regular_encoding_exists:
+            encoding_status = "pending"
+        elif "success" in preview_statuses:
+            encoding_status = "success"
+        elif "running" in preview_statuses:
+            encoding_status = "running"
+        elif "pending" in preview_statuses:
+            encoding_status = "pending"
+        elif preview_statuses:
+            encoding_status = "fail"
+        else:
+            encoding_status = "pending"
         self.encoding_status = encoding_status
 
         return True
@@ -742,14 +760,18 @@ class Media(models.Model):
         for key in ENCODE_RESOLUTIONS_KEYS:
             ret[key] = {}
 
-        # if DO_NOT_TRANSCODE_VIDEO enabled, return original file on a way
-        # that video.js can consume. Or also if encoding_status is running, do the
-        # same so that the video appears on the player
+        # If DO_NOT_TRANSCODE_VIDEO is enabled, return the original file as a
+        # playback source. During processing, the same fallback keeps the player usable.
         if settings.DO_NOT_TRANSCODE_VIDEO:
             ret['0-original'] = {"h264": {"url": helpers.url_from_path(self.media_file.path), "status": "success", "progress": 100}}
             return ret
 
         if self.encoding_status in ["running", "pending"]:
+            ret['0-original'] = {"h264": {"url": helpers.url_from_path(self.media_file.path), "status": "success", "progress": 100}}
+            return ret
+
+        regular_success_exists = self.encodings.filter(status="success", chunk=False).exclude(profile__name=PREVIEW_PROFILE_NAME).exists()
+        if self.encoding_status == "success" and not regular_success_exists:
             ret['0-original'] = {"h264": {"url": helpers.url_from_path(self.media_file.path), "status": "success", "progress": 100}}
             return ret
 

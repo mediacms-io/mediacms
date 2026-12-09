@@ -153,12 +153,40 @@ class EncodingStatusTest(TestCase):
         self.assertEqual(self.video.encoding_status, "fail")
         self.assertFalse(self.video.listable)
 
-    def test_a_successful_preview_alone_does_not_count_as_encoded(self):
+    def test_a_successful_preview_without_regular_encoding_completes_original_playback(self):
+        self.add_encoding("preview", "success")
+        self.video.refresh_from_db()
+
+        self.assertEqual(self.video.encoding_status, "success")
+        self.assertTrue(self.video.preview_file_path)
+        self.assertEqual(self.video.encodings_info["0-original"]["h264"]["url"], helpers.url_from_path(self.video.media_file.path))
+
+    def test_regular_pending_encoding_keeps_preview_upload_pending(self):
+        self.add_encoding("h264-240", "pending", with_file=False)
         self.add_encoding("preview", "success")
         self.video.refresh_from_db()
 
         self.assertEqual(self.video.encoding_status, "pending")
-        self.assertTrue(self.video.preview_file_path)
+        self.assertEqual(self.video.encodings_info["0-original"]["h264"]["url"], helpers.url_from_path(self.video.media_file.path))
+
+    def test_a_failed_preview_without_regular_encoding_fails_and_is_not_listable(self):
+        Encoding.objects.bulk_create([Encoding(media=self.video, profile=profile("preview"), status="fail")])
+        self.video.refresh_from_db()
+        self.video.set_encoding_status()
+        self.video.save(update_fields=["encoding_status", "listable"])
+
+        self.assertEqual(self.video.encoding_status, "fail")
+        self.assertFalse(self.video.listable)
+
+    def test_successful_regular_encoding_is_returned_instead_of_original(self):
+        encoding = self.add_encoding("h264-240", "success")
+        self.video.refresh_from_db()
+
+        self.assertEqual(self.video.encoding_status, "success")
+        self.assertEqual(
+            self.video.encodings_info[240]["h264"]["url"],
+            helpers.url_from_path(encoding.media_file.path),
+        )
 
     def test_deleting_the_preview_encoding_clears_the_preview_path(self):
         preview = self.add_encoding("preview", "success")
