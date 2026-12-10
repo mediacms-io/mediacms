@@ -64,10 +64,11 @@ The owner is the creator `/sessions/{id}` names, and `/users/{id}` gives their u
 email and system role. Accounts are matched the way Kaltura's are (see *How users are
 matched* in the Kaltura docs): an earlier record first, then the email, then the username.
 Panopto lets several accounts share an email, typically a native one and the one an LMS
-created, such as `jdoe` and `MoodleTrial-Instance\jdoe`. They stay two accounts: the second
-gets its own username and a unique address on the reserved `email-conflict.invalid` domain,
-the run log names the conflict, and searching users for that domain afterwards lists every
-account whose email an administrator still has to set.
+created, such as `jdoe` and `MoodleTrial-Instance\jdoe`. They land on one account, unless
+either maps to editor, manager or admin: then the second gets its own username and a unique address on
+the reserved `email-conflict.invalid` domain, the run log names the conflict, and searching
+users for that domain afterwards lists every account whose email an administrator still has
+to set.
 
 With **Migrate all users** off, only people who own a migrated recording, or who a migrated
 folder or recording names, get an account. A new account takes Panopto's system role,

@@ -2,6 +2,7 @@ from unittest import mock
 
 from django.test import TestCase, override_settings
 
+from actions.models import MediaAction
 from files.models import Category, EncodeProfile, Encoding, Media
 from files.models.utils import PREVIEW_PROFILE_NAME
 from files.tests import create_account
@@ -279,6 +280,22 @@ class TestImportMediaEntry(TestCase):
         service = make_service(preserve_views=False)
         media = import_media_entry(service, self.provider, "1_a")
         self.assertNotEqual(media.views, 1204)
+
+    def test_last_played_is_kept_as_an_anonymous_watch(self):
+        self.provider.media["1_a"]["entry"]["lastPlayedAt"] = "1791360000"
+        media = import_media_entry(self.service, self.provider, "1_a")
+        action = MediaAction.objects.get(media=media, action="watch", user=None)
+        self.assertEqual(action.action_date.timestamp(), 1791360000)
+        self.assertEqual(action.extra_info, "Last played on Kaltura")
+
+    def test_never_played_entry_gets_no_watch(self):
+        media = import_media_entry(self.service, self.provider, "1_a")
+        self.assertFalse(MediaAction.objects.filter(media=media, user=None).exists())
+
+    def test_preserve_views_off_skips_the_last_played_watch(self):
+        self.provider.media["1_a"]["entry"]["lastPlayedAt"] = "1791360000"
+        media = import_media_entry(make_service(preserve_views=False), self.provider, "1_a")
+        self.assertFalse(MediaAction.objects.filter(media=media, user=None).exists())
 
     def test_skip_transcoding_off_runs_normal_encoding(self):
         service = make_service(skip_transcoding=False)

@@ -121,9 +121,9 @@ Every migration is different, so read these before starting rather than after.
 | LTI platform for LMS courses | none | Links migrated LMS courses to a platform set up under **MediaCMS Admin → LTI 1.3 Integration → LTI Platforms**, so they stay in step with the LMS. Needs `USE_LTI`. See [Sites and learning platforms](#sites-and-learning-platforms). |
 | Add entries in sub-categories to parent categories | on | A KMS category shows the content of its sub-categories; MediaCMS categories are flat, so this adds it. See [Flat categories](#flat-categories). |
 | Migrate playlists | off | Static playlists holding media in the chosen top level categories, or in no category, become MediaCMS playlists, in order, fetching any such media they name and creating its owners, whatever the user options say. Dynamic playlists are skipped. See [Playlists](#playlists). |
-| Migrate groups | off | Kaltura groups that are members of a category in the chosen top level categories become MediaCMS RBAC groups, and their members are created whatever the user options say. Their media is not fetched: that follows the user options. Needs `USE_RBAC`. See [Groups](#groups). |
+| Migrate groups | off | Kaltura groups that are members of a category in the chosen top level categories, or of no category at all, become MediaCMS RBAC groups, and their members are created whatever the user options say. Their media is not fetched: that follows the user options. Needs `USE_RBAC`. See [Groups](#groups). |
 | Import captions | on | Caption assets become WebVTT subtitles. One that fails to convert is recorded as failed and the media keeps the rest. Plain text transcripts have no equivalent and are only logged. |
-| Import statistics (Plays/Views) | on | Copy play counts onto the migrated media. |
+| Import statistics (Plays/Views) | on | Copy play counts onto the migrated media. When Kaltura reports a last played date, it is also kept as one anonymous watch action dated to it. Kaltura's date is approximate, sometimes only to the day. |
 | Maintain publish state of media | on | Derive public, unlisted or private from the source. Unmoderated media stays private. See [Permissions](#permissions). |
 | Migrate media flavors / encodings | on | Import existing Kaltura flavors as MediaCMS encodings instead of re-encoding. Off imports the original file only and MediaCMS encodes it. |
 | Categories | **required** | On the Connection tab, loaded by Test connection. Fetch the media in the chosen top level categories and everything beneath them, plus media in no category. Media filed only under other top level categories is left out. At least one is required. |
@@ -135,13 +135,14 @@ is reused rather than duplicated:
 
 1. **By its own earlier record.** A Kaltura user an earlier run already migrated keeps that
    account.
-2. **By email**, case insensitively, unless another Kaltura user already holds that account.
-   Kaltura lets several accounts share an email (a native account and the one an LMS
-   created, typically), and merging them would pool their media and drop the second one's
-   role. So the second one gets an account of its own, under its own username, with a
-   unique address on the reserved `email-conflict.invalid` domain, and the run log names
-   the conflict. Searching users for `email-conflict.invalid` after the run lists every
-   account whose email an administrator still has to decide.
+2. **By email**, case insensitively. Kaltura lets several accounts share an email (a native
+   account and the one an LMS created, typically), and those land on one MediaCMS account,
+   which keeps the role of the first one imported; the run log names each merge. A staff
+   account is kept apart: when either side maps to editor, manager or admin, the later one
+   gets an account of its own, under its own username, with a unique address on the
+   reserved `email-conflict.invalid` domain, and the run log names the conflict. Searching
+   users for `email-conflict.invalid` after the run lists every account whose email an
+   administrator still has to decide.
 3. **By username**, but only when the existing account has no email of its own. Otherwise it
    is a different, already identified person who happens to collide on the sanitised username,
    and linking would hand them someone else's media.
@@ -266,9 +267,11 @@ so only people come through. Checked against a live portal, since Kaltura ignore
 field it does not support: 28 users unfiltered, 27 with `typeIn=0`, 1 with `typeIn=1`.
 
 Switch **Migrate groups** on and those groups become MediaCMS RBAC groups instead, keeping
-who is in them. Groups belong to the partner, not to a site, so only a group that is a member
-of a category under a chosen top level category comes over; one used only by another site, or
-by no category at all, is left out with its members. Kaltura's group roles map straight across, MANAGER to manager and MEMBER to
+who is in them. Groups belong to the partner, not to a site, so a group that is a member of
+categories comes over only when one is under a chosen top level category; one used only by
+another site is left out with its members. A group in no category, such as one managed in KMS
+under `/groups/manage`, belongs to the whole portal and comes over; on a migration restricted
+to some users, only when one of them is a member. Kaltura's group roles map straight across, MANAGER to manager and MEMBER to
 member. It needs `USE_RBAC`; with RBAC off each group is recorded as skipped with the reason,
 rather than disappearing quietly.
 

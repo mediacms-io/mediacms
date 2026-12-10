@@ -1091,20 +1091,31 @@ class KalturaProvider(BaseProvider):
         return bool(existing - self.outside_selection(sorted(existing)))
 
     def group_in_selection(self, group_id):
+        """A group in categories comes over with a chosen one. A group in none, such as a
+        KMS group managed under /groups/manage, belongs to the whole portal and comes over,
+        on a migration restricted to users only when one of them is a member.
+        """
         chosen = set(self.restricted_category_ids())
+        in_categories = False
         page_index = 1
         while True:
             result = self.client.call("categoryUser", "list", filter={"userIdEqual": str(group_id)}, pager={"pageSize": 500, "pageIndex": page_index})
             objects = (result.get("objects") or []) if isinstance(result, dict) else []
             for membership in objects:
+                in_categories = True
                 if membership.get("status") != CATEGORY_USER_ACTIVE:
                     continue
                 path = str(membership.get("categoryFullIds") or membership.get("categoryId") or "")
                 if chosen & set(path.split(">")):
                     return True
             if len(objects) < 500:
-                return False
+                break
             page_index += 1
+
+        if in_categories:
+            return False
+        restricted = set(self.restricted_user_ids())
+        return not restricted or any(member["userId"] in restricted for member in self.fetch_group_members(group_id))
 
     def within_selection(self, full_name):
         """Whether a path is one of the chosen roots or sits beneath one"""

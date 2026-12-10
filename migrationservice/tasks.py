@@ -19,6 +19,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from actions.models import MediaAction
 from files import helpers
 from files.models import (
     Category,
@@ -162,14 +163,22 @@ def claiming(email):
         yield
 
 
-def link_or_create_user(service, source_id, username, email, name):
+STAFF_ROLES = ("editor", "manager", "admin")
+
+
+def is_staff_account(user):
+    return user.is_superuser or user.is_manager or user.is_editor
+
+
+def link_or_create_user(service, source_id, username, email, name, staff=False):
     """The MediaCMS account for one source user, and whether it was created.
 
     A source user already migrated keeps its account. Otherwise an email links to the
-    account holding it, unless another source user of the same system got there first:
-    sources let several accounts share an email, so the later one gets an account of its
-    own with an address on a reserved domain, for an administrator to correct. A username
-    only links to an account with no email of its own.
+    account holding it. Sources let one person hold several accounts under one email, such
+    as an LMS account next to their own, and those all land on the same MediaCMS account.
+    A staff account is kept apart: when either side carries a staff role, the later one
+    gets an account of its own with an address on a reserved domain, for an administrator
+    to correct. A username only links to an account with no email of its own.
     """
     migrated = MigrationRecord.already_migrated(service.source_system, "user", str(source_id))
     if migrated is not None:
@@ -180,7 +189,10 @@ def link_or_create_user(service, source_id, username, email, name):
     if email:
         user = User.objects.filter(email__iexact=email).first()
         if user is not None and claimed_by_another(service, user, source_id):
-            user, taken_by = None, user
+            if staff or is_staff_account(user):
+                user, taken_by = None, user
+            else:
+                service.append_log(f"user {source_id}: shares {email} with another source user, linked to {user.username}")
     if user is None:
         candidate = User.objects.filter(username__iexact=username).first()
         if candidate is not None and not candidate.email and not claimed_by_another(service, candidate, source_id):
@@ -204,14 +216,13 @@ def import_user(service, provider, source_id):
 
     email = (payload.get("email") or "").strip()
     username = sanitize_username(payload.get("id") or source_id)
+    role = mediacms_role(payload.get("roleId"), payload.get("roleName"), options.get("role_map"))
     with claiming(email):
-        user, created = link_or_create_user(service, source_id, username, email, payload.get("fullName") or payload.get("screenName") or username)
+        user, created = link_or_create_user(service, source_id, username, email, payload.get("fullName") or payload.get("screenName") or username, staff=role in STAFF_ROLES)
 
-        if created:
-            role = mediacms_role(payload.get("roleId"), payload.get("roleName"), options.get("role_map"))
-            if role:
-                # only for a mapped role: set_role_from_mapping resets everything on an unknown value
-                user.set_role_from_mapping(role)
+        if created and role:
+            # only for a mapped role: set_role_from_mapping resets everything on an unknown value
+            user.set_role_from_mapping(role)
 
         action = "created" if created else "linked to existing user"
         record(service, "user", source_id, "success", f"{action} {user.username}", target=user)
@@ -474,9 +485,9 @@ def import_panopto_user(service, provider, source_id):
     payload = provider.fetch_user(source_id)
     email = (payload.get("email") or "").strip()
     username = sanitize_username(payload.get("username") or payload.get("id") or source_id)
+    role = mediacms_role("", payload.get("roleName"), service.get_options().get("role_map") or [])
     with claiming(email):
-        user, created = link_or_create_user(service, source_id, username, email, payload.get("fullName") or username)
-        role = mediacms_role("", payload.get("roleName"), service.get_options().get("role_map") or [])
+        user, created = link_or_create_user(service, source_id, username, email, payload.get("fullName") or username, staff=role in STAFF_ROLES)
         if created and role:
             user.set_role_from_mapping(role)
 
@@ -1238,6 +1249,11 @@ def apply_entry_metadata(service, provider, media, data):
 
     if options.get("preserve_views", True):
         media.views = entry.get("plays") or entry.get("views") or 0
+        if entry.get("lastPlayedAt"):
+            last_played = datetime.fromtimestamp(int(entry["lastPlayedAt"]), tz=dt_timezone.utc)
+            action = MediaAction.objects.create(media=media, action="watch", extra_info="Last played on Kaltura")
+            # action_date is auto_now_add, so the source date can only be set after the insert
+            MediaAction.objects.filter(pk=action.pk).update(action_date=last_played)
 
     if entry.get("createdAt"):
         media.add_date = datetime.fromtimestamp(int(entry["createdAt"]), tz=dt_timezone.utc)
