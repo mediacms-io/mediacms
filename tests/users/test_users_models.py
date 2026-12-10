@@ -46,6 +46,33 @@ def large_png():
     return SimpleUploadedFile("huge.png", buffer.getvalue(), content_type="image/png")
 
 
+def rgba_png(size=(400, 400), name="logo.png"):
+    image = Image.new("RGBA", size, (0, 0, 0, 0))
+    box = (size[0] // 4, size[1] // 4, (size[0] * 3) // 4, (size[1] * 3) // 4)
+    image.paste(Image.new("RGBA", (box[2] - box[0], box[3] - box[1]), (255, 0, 0, 255)), (box[0], box[1]))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/png")
+
+
+def rgb_jpeg(size=(400, 400), name="logo.jpg"):
+    buffer = io.BytesIO()
+    Image.new("RGB", size, (0, 128, 255)).save(buffer, format="JPEG", quality=90)
+    return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/jpeg")
+
+
+def upload(image, fmt, name, **save_kwargs):
+    buffer = io.BytesIO()
+    image.save(buffer, format=fmt, **save_kwargs)
+    return SimpleUploadedFile(name, buffer.getvalue())
+
+
+def half_transparent():
+    image = Image.new("RGBA", (400, 400), (255, 0, 0, 255))
+    image.paste(Image.new("RGBA", (200, 400), (0, 0, 0, 0)), (0, 0))
+    return image
+
+
 class UserModelTest(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -78,6 +105,66 @@ class UserModelTest(TestCase):
     def test_thumbnail_url_is_none_without_logo(self):
         self.user.logo = ""
         self.assertIsNone(self.user.thumbnail_url())
+
+    def test_transparent_png_logo_keeps_its_alpha_channel(self):
+        user = make_user("logo")
+        user.logo.save("logo.png", rgba_png(), save=True)
+        user.refresh_from_db()
+        self.assertTrue(user.logo.name.endswith(".png"))
+        stored = Image.open(user.logo.path)
+        self.assertEqual(stored.format, "PNG")
+        self.assertEqual(stored.size, (200, 200))
+        self.assertEqual(stored.mode, "RGBA")
+        self.assertEqual(stored.getpixel((0, 0))[3], 0)
+        self.assertEqual(stored.getpixel((100, 100))[3], 255)
+
+    def test_jpeg_logo_stays_jpeg(self):
+        user = make_user("jpeglogo")
+        user.logo.save("logo.jpg", rgb_jpeg(), save=True)
+        user.refresh_from_db()
+        self.assertTrue(user.logo.name.endswith(".jpg"))
+        stored = Image.open(user.logo.path)
+        self.assertEqual(stored.format, "JPEG")
+        self.assertEqual(stored.size, (200, 200))
+
+    def test_opaque_logo_with_an_alpha_channel_is_stored_as_png(self):
+        sources = (
+            ("RGBA", "PNG", "logo.png"),
+            ("LA", "PNG", "logo_la.png"),
+        )
+        for mode, fmt, name in sources:
+            user = make_user(mode.lower() + fmt.lower())
+            user.logo.save(name, upload(Image.new(mode, (400, 400), "white"), fmt, name), save=True)
+            user.refresh_from_db()
+            self.assertTrue(user.logo.name.endswith(".png"), name)
+            self.assertEqual(Image.open(user.logo.path).format, "PNG")
+
+    def test_logo_in_a_format_browsers_cannot_show_is_converted(self):
+        photo = Image.new("RGB", (400, 400), (0, 128, 255))
+        for fmt, name in (("BMP", "logo.bmp"), ("TIFF", "logo.tiff")):
+            user = make_user(fmt.lower())
+            user.logo.save(name, upload(photo, fmt, name), save=True)
+            user.refresh_from_db()
+            self.assertTrue(user.logo.name.endswith(".jpg"))
+            self.assertEqual(Image.open(user.logo.path).format, "JPEG")
+
+    def test_transparent_logo_in_other_formats_is_stored_as_png(self):
+        image = half_transparent()
+        sources = (
+            ("TIFF", "logo.tif", {}),
+            ("WEBP", "logo.webp", {"lossless": True}),
+            ("GIF", "logo.gif", {"transparency": 0}),
+            ("PNG", "logo_palette.png", {"transparency": 0}),
+        )
+        for fmt, name, kwargs in sources:
+            user = make_user(fmt.lower())
+            source = image.convert("P") if name.endswith((".gif", "palette.png")) else image
+            user.logo.save(name, upload(source, fmt, name, **kwargs), save=True)
+            user.refresh_from_db()
+            self.assertTrue(user.logo.name.endswith(".png"), fmt)
+            stored = Image.open(user.logo.path)
+            self.assertEqual(stored.format, "PNG")
+            self.assertEqual(stored.convert("RGBA").getpixel((0, 100))[3], 0)
 
     def test_save_strips_html_from_text_fields(self):
         self.user.name = "<script>alert(1)</script>Clean"
@@ -318,6 +405,27 @@ class ChannelModelTest(TestCase):
     def test_friendly_tokens_are_unique(self):
         tokens = {Channel.objects.create(user=self.user, title=f"c{i}").friendly_token for i in range(5)}
         self.assertEqual(len(tokens), 5)
+
+    def test_transparent_png_banner_keeps_its_alpha_channel(self):
+        channel = Channel.objects.get(user=self.user, title="default")
+        channel.banner_logo.save("banner.png", rgba_png(size=(1800, 400), name="banner.png"), save=True)
+        channel.refresh_from_db()
+        self.assertTrue(channel.banner_logo.name.endswith(".png"))
+        stored = Image.open(channel.banner_logo.path)
+        self.assertEqual(stored.format, "PNG")
+        self.assertEqual(stored.size, (900, 200))
+        self.assertEqual(stored.mode, "RGBA")
+        self.assertEqual(stored.getpixel((0, 0))[3], 0)
+        self.assertEqual(stored.getpixel((450, 100))[3], 255)
+
+    def test_photo_banner_is_stored_as_jpeg(self):
+        channel = Channel.objects.get(user=self.user, title="default")
+        channel.banner_logo.save("banner.bmp", upload(Image.new("RGB", (1800, 400), (0, 128, 255)), "BMP", "banner.bmp"), save=True)
+        channel.refresh_from_db()
+        self.assertTrue(channel.banner_logo.name.endswith(".jpg"))
+        stored = Image.open(channel.banner_logo.path)
+        self.assertEqual(stored.format, "JPEG")
+        self.assertEqual(stored.size, (900, 200))
 
     def test_str_and_urls(self):
         channel = Channel.objects.get(user=self.user, title="default")
