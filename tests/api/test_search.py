@@ -1,5 +1,7 @@
 from django.core.files import File
+from django.db import connection
 from django.test import Client, TestCase
+from django.test.utils import CaptureQueriesContext
 
 from files.models import Category, Media, Tag
 from files.tests import create_account
@@ -78,6 +80,32 @@ class TestSearch(TestCase):
         self.assertIn(self.media1.title, media_titles, "Media in category should be in results")
         self.assertIn(self.media2.title, media_titles, "Media in category should be in results")
         self.assertNotIn(self.media3.title, media_titles, "Media not in category should not be in results")
+
+    @staticmethod
+    def _category_queries(captured):
+        return len([q for q in captured.captured_queries if "files_category" in q["sql"]])
+
+    def test_search_by_category_query_count_does_not_grow_with_results(self):
+        """Categories of the results are loaded once, not once per media"""
+        rbac_category = Category.objects.create(title="Restricted", user=self.user, is_rbac_category=True)
+        self.media1.category.add(rbac_category)
+        self.media2.category.add(rbac_category)
+        self.client.login(username=self.user.username, password=self.password)
+        url = f'/api/v1/search?c={self.category.uid}'
+
+        with CaptureQueriesContext(connection) as before:
+            response = self.client.get(url)
+        self.assertEqual(len(response.data['results']), 2)
+
+        for i in range(5):
+            with open('fixtures/test_image2.jpg', "rb") as f:
+                media = Media.objects.create(title=f"Extra {i}", user=self.user, media_file=File(f))
+            media.category.add(self.category, rbac_category)
+
+        with CaptureQueriesContext(connection) as after:
+            response = self.client.get(url)
+        self.assertEqual(len(response.data['results']), 7)
+        self.assertEqual(self._category_queries(after), self._category_queries(before))
 
     def test_search_by_category_legacy_title_link(self):
         """Old ?c=<title> links keep working"""
