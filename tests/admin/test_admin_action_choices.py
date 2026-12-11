@@ -96,7 +96,7 @@ class ActionChoicesHelperTest(TestCase):
         self.assertEqual(len(labels), 1)
         self.assertFalse(labels[0].startswith(f"{Media._meta.verbose_name_plural}:"))
         self.assertIn("Διαγραφή επιλεγμένων", labels[0])
-        self.assertIn("αρχεία", labels[0])
+        self.assertIn("Αρχεία", labels[0])
 
     def test_actions_placeholder_is_translated(self):
         from files.frontend_translations import translate_string
