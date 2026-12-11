@@ -2,17 +2,17 @@ import base64
 import logging
 import re
 
-from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from allauth.socialaccount.models import SocialApp
 from allauth.socialaccount.signals import social_account_updated
 from django.core.files.base import ContentFile
 from django.dispatch import receiver
 
+from identity_providers.adapter import MediaCMSSocialAccountAdapter
 from identity_providers.models import IdentityProviderUserLog
 from rbac.models import RBACGroup, RBACMembership
 
 
-class SAMLAccountAdapter(DefaultSocialAccountAdapter):
+class SAMLAccountAdapter(MediaCMSSocialAccountAdapter):
     def is_open_for_signup(self, request, socialaccount):
         return True
 

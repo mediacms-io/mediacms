@@ -148,11 +148,7 @@ class DatabaseDashboardTest(TestCase):
 
         self.client.force_login(self.staff)
         staff_page = self.client.get(reverse("admin:dashboard_section", args=["database"]))
-        self.assertEqual(staff_page.status_code, 200)
-        self.assertContains(staff_page, LIMITATION)
-        self.assertContains(staff_page, "Only a superuser can restore a database backup.")
-        self.assertNotContains(staff_page, reverse("admin:database_backup"))
-        self.assertNotContains(staff_page, 'name="backup_file"')
+        self.assertEqual(staff_page.status_code, 403)
 
     def test_backup_omits_operational_rows_and_stamps_the_filename(self):
         self.client.force_login(self.staff)

@@ -43,7 +43,7 @@ def _group(name, app_label, models, icon=None):
     return group
 
 
-def build_workflow_app_list(raw_app_list):
+def build_workflow_app_list(raw_app_list, is_superuser=False):
     """Rebuild admin app_list into Moderation / Library / Processing / People / Integrations / Site."""
     index = {}
     for app in raw_app_list:
@@ -213,7 +213,7 @@ def build_workflow_app_list(raw_app_list):
             ("sites", "Site"),
         ],
     )
-    if site_models:
+    if site_models and is_superuser:
         site_models.insert(0, _queue_link("Health", "SiteHealth", "/admin/dashboard/health/"))
         site_models.insert(1, _queue_link("Configuration", "SiteConfiguration", "/admin/dashboard/configuration/"))
         site_models.insert(2, _queue_link("System", "SiteSystem", "/admin/dashboard/system/"))

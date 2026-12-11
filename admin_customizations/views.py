@@ -89,11 +89,16 @@ DASHBOARD_SECTIONS = {
 }
 
 
+SUPERUSER_ONLY_SECTIONS = frozenset({"health", "configuration", "system", "database", "support"})
+
+
 def dashboard_section(request, section):
     """Render a workflow-aligned dashboard detail page."""
     config = DASHBOARD_SECTIONS.get(section)
     if config is None:
         raise Http404("Unknown dashboard section")
+    if section in SUPERUSER_ONLY_SECTIONS and not request.user.is_superuser:
+        return HttpResponseForbidden()
 
     force_refresh = request.GET.get("refresh_stats") == "1" and request.user.is_staff
     context = {
@@ -152,7 +157,9 @@ def database_restore_upload(request):
 
 
 def support_bundle_download(request, filename):
-    """Download a redacted text or Markdown support bundle."""
+    """Download a redacted text or Markdown support bundle. Superusers only."""
+    if not request.user.is_superuser:
+        return HttpResponseForbidden()
     fmt = support_bundle_format(filename)
     if fmt is None:
         raise Http404("Unknown support bundle filename")

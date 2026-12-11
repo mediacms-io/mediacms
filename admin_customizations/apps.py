@@ -79,7 +79,7 @@ class AdminCustomizationsConfig(AppConfig):
             """Group admin navigation by workflow instead of Django app labels."""
             # Always build from the full permitted list so models can move across groups.
             raw_app_list = original_get_app_list(self, request, None)
-            app_list = build_workflow_app_list(raw_app_list)
+            app_list = build_workflow_app_list(raw_app_list, is_superuser=request.user.is_superuser)
 
             if app_label:
                 matching = [app for app in app_list if app["app_label"] == app_label]

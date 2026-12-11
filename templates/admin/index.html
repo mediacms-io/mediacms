@@ -129,6 +129,7 @@
                                     </a>
                                 </div>
                             </div>
+                            {% if request.user.is_superuser %}
                             <div class="col-lg-4 col-6">
                                 <div class="small-box {% if stats.system.health_counts.warn %}bg-warning{% elif stats.system.health_counts.fail %}bg-danger{% else %}bg-secondary{% endif %}">
                                     <div class="inner">
@@ -141,6 +142,7 @@
                                     </a>
                                 </div>
                             </div>
+                            {% endif %}
                             {% if stats.users.approval_workflow_enabled %}
                             <div class="col-lg-4 col-6">
                                 <div class="small-box {% if stats.users.pending_approvals %}bg-warning{% else %}bg-secondary{% endif %}">
@@ -310,6 +312,7 @@
                                     </div>
                                 </a>
                             </div>
+                            {% if request.user.is_superuser %}
                             <div class="col-md-4 mb-3">
                                 <a href="{% url 'admin:dashboard_section' 'health' %}" class="info-box dashboard-section-box mb-0">
                                     <span class="info-box-icon {% if stats.system.health_counts.fail %}bg-danger{% elif stats.system.health_counts.warn %}bg-warning{% else %}bg-success{% endif %}"><i class="fas fa-heartbeat"></i></span>
@@ -324,6 +327,8 @@
                                     </div>
                                 </a>
                             </div>
+                            {% endif %}
+                            {% if request.user.is_superuser %}
                             <div class="col-md-4 mb-3">
                                 <a href="{% url 'admin:dashboard_section' 'configuration' %}" class="info-box dashboard-section-box mb-0">
                                     <span class="info-box-icon {% if stats.system.configuration_counts.fail %}bg-danger{% elif stats.system.configuration_counts.warn %}bg-warning{% else %}bg-success{% endif %}"><i class="fas fa-cog"></i></span>
@@ -338,6 +343,8 @@
                                     </div>
                                 </a>
                             </div>
+                            {% endif %}
+                            {% if request.user.is_superuser %}
                             <div class="col-md-4 mb-3">
                                 <a href="{% url 'admin:dashboard_section' 'system' %}" class="info-box dashboard-section-box mb-0">
                                     <span class="info-box-icon {% if stats.system.system_counts.fail %}bg-danger{% elif stats.system.system_counts.warn %}bg-warning{% else %}bg-success{% endif %}"><i class="fas fa-server"></i></span>
@@ -352,6 +359,8 @@
                                     </div>
                                 </a>
                             </div>
+                            {% endif %}
+                            {% if request.user.is_superuser %}
                             <div class="col-md-4 mb-3">
                                 <a href="{% url 'admin:dashboard_section' 'database' %}" class="info-box dashboard-section-box mb-0">
                                     <span class="info-box-icon {% if stats.database.health_counts.fail %}bg-danger{% elif stats.database.health_counts.warn %}bg-warning{% elif stats.database.available %}bg-success{% else %}bg-secondary{% endif %}"><i class="fas fa-database"></i></span>
@@ -370,6 +379,7 @@
                                     </div>
                                 </a>
                             </div>
+                            {% endif %}
                             <div class="col-md-4 mb-3">
                                 <a href="{% url 'admin:dashboard_section' 'integrations' %}" class="info-box dashboard-section-box mb-0">
                                     <span class="info-box-icon {% if stats.integrations.health_counts.fail %}bg-danger{% elif stats.integrations.health_counts.warn %}bg-warning{% else %}bg-success{% endif %}"><i class="fas fa-plug"></i></span>

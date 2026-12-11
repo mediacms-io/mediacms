@@ -614,6 +614,8 @@ to be written
 
 The Django admin index (`/admin/`) includes a Jazzmin dashboard with site metrics and deep links into changelists. Use the cards for triage, then finish the work with filters, inline edits, or the Actions dropdown.
 
+The Health, Configuration, System and Database pages and the support bundle download show server details, so only superusers can open them. Other staff users get a 403 and do not see the links.
+
 Admin UI language follows Django’s locale detection (language cookie, then browser `Accept-Language`, then `LANGUAGE_CODE`). Use the globe icon in the admin navbar to override the browser language; the choice is stored in the `django_language` cookie and also applies to the main site.
 
 ### Dashboard → changelist map

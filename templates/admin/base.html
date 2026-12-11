@@ -277,12 +277,14 @@
                                     </li>
                                 {% endfor %}
                             {% endif %}
+                            {% if request.user.is_superuser %}
                             <li class="nav-item">
                                 <a href="{% url 'admin:dashboard_section' 'support' %}" class="nav-link{% if request.resolver_match.url_name == 'dashboard_section' and request.resolver_match.kwargs.section == 'support' %} active{% endif %}">
                                     <i class="nav-icon fas fa-life-ring"></i>
                                     <p>{{ "Get Support"|custom_translate:LANGUAGE_CODE }}</p>
                                 </a>
                             </li>
+                            {% endif %}
                         </ul>
                     </nav>
                 </div>

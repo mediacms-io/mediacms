@@ -42,7 +42,7 @@ class BuildWorkflowAppListTest(TestCase):
                 _model("files", "TinyMCEMedia"),
             ]
         )
-        apps = {app["app_label"]: [m["object_name"] for m in app["models"]] for app in build_workflow_app_list(raw)}
+        apps = {app["app_label"]: [m["object_name"] for m in app["models"]] for app in build_workflow_app_list(raw, is_superuser=True)}
 
         self.assertEqual(
             list(apps),
