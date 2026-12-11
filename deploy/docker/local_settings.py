@@ -44,3 +44,8 @@ DEBUG = os.getenv('DEBUG', 'False') == 'True'
 
 # gunicorn sits behind nginx on 127.0.0.1
 TRUSTED_PROXIES = ["127.0.0.1"]
+
+# Prefer env when set; otherwise leave unset so settings.py can follow DEBUG.
+_allow_populate_fake_media = os.getenv('ALLOW_POPULATE_FAKE_MEDIA')
+if _allow_populate_fake_media is not None:
+    ALLOW_POPULATE_FAKE_MEDIA = _allow_populate_fake_media.strip().lower() in ('1', 'true', 'yes', 'on')

@@ -12,7 +12,7 @@ from files.backends import FFmpegBackend, VideoEncodingError
 from files.context_processors import stuff
 from files.frontend_translations import el, translation_strings
 from files.permissions import IsMediacmsEditor
-from files.templatetags.custom_filters import custom_translate
+from files.templatetags.custom_filters import custom_translate, single_sort_url
 from files.tests import create_account, fixture_path
 
 
@@ -109,13 +109,14 @@ class ContextProcessorTests(TestCase):
         self.assertEqual(ctx["TRANSLATION"], translation_strings["fr"])
 
     def test_untranslated_strings_are_left_out_so_the_page_shows_english(self):
-        untranslated = [key for key, value in el.translation_strings.items() if not value]
-        translated = {key: value for key, value in el.translation_strings.items() if value}
-        self.assertTrue(untranslated)
-        page = self.context_for(AnonymousUser(), language="el")["TRANSLATION"]
-        self.assertEqual(page, translated)
+        # Loaded maps drop empty values so the UI falls back to the English key.
         for strings in translation_strings.values():
+            self.assertTrue(strings)
             self.assertTrue(all(strings.values()))
+
+        page = self.context_for(AnonymousUser(), language="el")["TRANSLATION"]
+        self.assertEqual(page, translation_strings["el"])
+        self.assertEqual(page, {key: value for key, value in el.translation_strings.items() if value})
 
     @override_settings(USE_LTI=True)
     def test_lti_session_is_exposed_only_to_logged_in_users(self):
@@ -150,14 +151,29 @@ class CustomTranslateFilterTests(SimpleTestCase):
         self.assertEqual(custom_translate("Upload", "xx"), "Upload")
 
     def test_an_untranslated_string_falls_back_to_english(self):
-        untranslated = next(key for key, value in el.translation_strings.items() if not value)
-        translated = next(key for key, value in el.translation_strings.items() if value)
-        self.assertEqual(custom_translate(untranslated, "el"), untranslated)
-        self.assertEqual(custom_translate(translated, "el"), el.translation_strings[translated])
+        # Absent / empty entries are omitted from the loaded map, so the key is shown.
+        missing = "__not_in_any_translation_file__"
+        self.assertNotIn(missing, translation_strings["el"])
+        self.assertEqual(custom_translate(missing, "el"), missing)
+
+        translated = next(iter(translation_strings["el"]))
+        self.assertEqual(custom_translate(translated, "el"), translation_strings["el"][translated])
 
     def test_filter_is_usable_from_templates(self):
         rendered = Template("{% load custom_filters %}{{ 'Upload'|custom_translate:'fr' }}").render(Context())
         self.assertEqual(rendered, translation_strings["fr"]["Upload"])
+
+
+class SingleSortUrlFilterTests(SimpleTestCase):
+    def test_keeps_only_the_primary_ordering_field(self):
+        self.assertEqual(single_sort_url("/admin/actions/mediaaction/?o=2.-1"), "/admin/actions/mediaaction/?o=2")
+        self.assertEqual(single_sort_url("/admin/?o=-3.1.2&q=x"), "/admin/?o=-3&q=x")
+        self.assertEqual(single_sort_url("/admin/?q=x"), "/admin/?q=x")
+        self.assertEqual(single_sort_url(""), "")
+
+    def test_filter_is_usable_from_templates(self):
+        rendered = Template("{% load custom_filters %}{{ '/a/?o=2.-1'|single_sort_url }}").render(Context())
+        self.assertEqual(rendered, "/a/?o=2")
 
 
 class FFmpegBackendTests(SimpleTestCase):
