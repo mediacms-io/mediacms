@@ -169,14 +169,15 @@ class EncodingStatusTest(TestCase):
         self.assertEqual(self.video.encoding_status, "pending")
         self.assertEqual(self.video.encodings_info["0-original"]["h264"]["url"], helpers.url_from_path(self.video.media_file.path))
 
-    def test_a_failed_preview_without_regular_encoding_fails_and_is_not_listable(self):
+    def test_a_failed_preview_without_regular_encoding_keeps_original_playable_and_pending(self):
         Encoding.objects.bulk_create([Encoding(media=self.video, profile=profile("preview"), status="fail")])
         self.video.refresh_from_db()
         self.video.set_encoding_status()
         self.video.save(update_fields=["encoding_status", "listable"])
 
-        self.assertEqual(self.video.encoding_status, "fail")
+        self.assertEqual(self.video.encoding_status, "pending")
         self.assertFalse(self.video.listable)
+        self.assertEqual(self.video.encodings_info["0-original"]["h264"]["url"], helpers.url_from_path(self.video.media_file.path))
 
     def test_successful_regular_encoding_is_returned_instead_of_original(self):
         encoding = self.add_encoding("h264-240", "success")

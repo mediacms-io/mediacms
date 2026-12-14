@@ -703,8 +703,6 @@ class Media(models.Model):
             encoding_status = "running"
         elif "pending" in preview_statuses:
             encoding_status = "pending"
-        elif preview_statuses:
-            encoding_status = "fail"
         else:
             encoding_status = "pending"
         self.encoding_status = encoding_status
