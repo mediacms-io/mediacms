@@ -83,7 +83,7 @@ You can deploy MediaCMS on Elestio using one-click deployment. Elestio supports 
 
 You can deploy MediaCMS with ZopDay, on managed ZopCloud or in an AWS or GCP account you already own.
 
-[![Deploy to ZopDay](https://zop.dev/deploytozopday-inkhard.svg)](https://zop.dev/zopday/app/deploy?image=mediacms/mediacms:latest&port=80&name=mediacms&utm_source=github&utm_medium=one_click&utm_content=mediacms)
+[![Deploy to ZopDay](https://zop.dev/deploytozopday-inkhard.svg)](https://zop.dev/zopday/app/deploy?image=mediacms%2Fmediacms%3Alatest&port=80&name=mediacms&db=postgres&db=redis&env=POSTGRES_HOST%3D%7Bpostgres.host%7D&env=POSTGRES_PORT%3D%7Bpostgres.port%7D&env=POSTGRES_NAME%3D%7Bpostgres.name%7D&env=POSTGRES_USER%3D%7Bpostgres.user%7D&env=POSTGRES_PASSWORD%3D%7Bpostgres.password%7D&env=REDIS_LOCATION%3D%7Bredis.uri%7D&env=ADMIN_USER%3Dadmin&cpu=700m&memory=1Gi&utm_source=github&utm_medium=one_click&utm_content=mediacms)
 
 **Simafri**
 
