@@ -1,6 +1,7 @@
 import binascii
 from unittest.mock import MagicMock, patch
 
+from allauth.account.models import EmailAddress
 from allauth.socialaccount import providers
 from allauth.socialaccount.models import SocialAccount, SocialApp
 from django.contrib.sites.models import Site
@@ -10,6 +11,7 @@ from django.urls import include, path
 from onelogin.saml2.errors import OneLogin_Saml2_Error
 
 from cms import urls as cms_urls
+from identity_providers.models import IdentityProviderAccountLinking
 from rbac.models import RBACGroup, RBACMembership
 from saml_auth.custom.provider import CustomSAMLProvider
 from saml_auth.models import SAMLConfiguration
@@ -214,6 +216,102 @@ class ACSFlowTest(SAMLViewsTestCase):
         self.assertEqual(user.name, "Chem Student")
         self.assertTrue(SocialAccount.objects.filter(user=user, provider=self.app.provider_id, uid="chem.student").exists())
         self.assertTrue(RBACMembership.objects.filter(user=user, rbac_group=group, role="contributor").exists())
+
+
+@override_settings(SOCIALACCOUNT_ADAPTER="saml_auth.adapter.SAMLAccountAdapter")
+class ACSAccountLinkingTest(SAMLViewsTestCase):
+    post_acs = ACSFlowTest.post_acs
+    finish = ACSFlowTest.finish
+
+    def login(self, uid="lars", email="lars@example.org"):
+        with patch.object(CustomSAMLProvider, "unstash_redirect_state", return_value={"process": "login"}):
+            response = self.finish(fake_auth(attributes={"uid": [uid], "mail": [email]}))
+        self.assertEqual(response.status_code, 302)
+        return SocialAccount.objects.get(provider=self.app.provider_id, uid=uid).user
+
+    def setUp(self):
+        super().setUp()
+        IdentityProviderAccountLinking.objects.create(identity_provider=self.app, account_match_by="email")
+
+    def policy(self, **fields):
+        IdentityProviderAccountLinking.objects.filter(identity_provider=self.app).update(**fields)
+
+    def passwordless(self, username, email, **fields):
+        user = User.objects.create(username=username, email=email, **fields)
+        user.set_unusable_password()
+        user.save()
+        return user
+
+    def test_without_linking_a_taken_email_still_stops_at_the_signup_form(self):
+        IdentityProviderAccountLinking.objects.filter(identity_provider=self.app).delete()
+        self.passwordless("lars.lti", "lars@example.org")
+        with patch.object(CustomSAMLProvider, "unstash_redirect_state", return_value={"process": "login"}):
+            response = self.finish(fake_auth(attributes={"uid": ["lars"], "mail": ["lars@example.org"]}))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/accounts/3rdparty/signup/")
+        self.assertFalse(SocialAccount.objects.filter(provider=self.app.provider_id, uid="lars").exists())
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_a_first_login_takes_over_the_account_holding_its_email(self):
+        existing = self.passwordless("lars.lti", "Lars@example.org")
+        self.assertEqual(self.login().pk, existing.pk)
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_a_verified_email_lets_an_account_with_a_password_be_taken_over(self):
+        existing = User.objects.create_user(username="lars.local", email="lars@example.org", password="pw-123456!x")
+        EmailAddress.objects.create(user=existing, email="lars@example.org", verified=True, primary=True)
+        self.assertEqual(self.login().pk, existing.pk)
+
+    def test_an_unverified_email_on_an_account_with_a_password_gets_a_new_account(self):
+        existing = User.objects.create_user(username="squatter", email="lars@example.org", password="pw-123456!x")
+        user = self.login()
+        self.assertNotEqual(user.pk, existing.pk)
+        self.assertEqual((user.username, user.email), ("lars", "lars@email-conflict.invalid"))
+
+    def test_a_staff_account_is_not_taken_over_unless_the_policy_says_so(self):
+        editor = self.passwordless("lars.editor", "lars@example.org", is_editor=True)
+        self.assertNotEqual(self.login().pk, editor.pk)
+        self.policy(account_applies_to=["regular", "editor"])
+        self.assertEqual(self.login(uid="lars2").pk, editor.pk)
+
+    def test_matching_by_username_ignores_the_email(self):
+        self.policy(account_match_by="username")
+        by_email = self.passwordless("someone", "lars@example.org")
+        by_username = self.passwordless("LARS", "other@example.org")
+        user = self.login()
+        self.assertEqual(user.pk, by_username.pk)
+        self.assertNotEqual(user.pk, by_email.pk)
+
+    def test_create_makes_a_new_account_with_a_free_username_and_address(self):
+        self.policy(account_on_match="create")
+        existing = self.passwordless("lars", "lars@example.org")
+        user = self.login()
+        self.assertNotEqual(user.pk, existing.pk)
+        self.assertEqual((user.username, user.email), ("lars-2", "lars-2@email-conflict.invalid"))
+        self.assertEqual(self.login().pk, user.pk)
+        user.refresh_from_db()
+        self.assertEqual(user.email, "lars-2@email-conflict.invalid")
+
+    def test_connecting_a_login_to_the_signed_in_user_does_not_take_over_another_account(self):
+        self.passwordless("lars.other", "lars@example.org")
+        me = User.objects.create(username="me", email="me@example.org")
+        self.client.force_login(me)
+        with patch.object(CustomSAMLProvider, "unstash_redirect_state", return_value={"process": "connect"}):
+            self.finish(fake_auth(attributes={"uid": ["lars"], "mail": ["lars@example.org"]}))
+        self.assertEqual(SocialAccount.objects.get(provider=self.app.provider_id, uid="lars").user, me)
+
+    def test_a_relogin_keeps_the_reserved_address(self):
+        self.passwordless("someone", "lars@example.org", is_editor=True)
+        user = self.login()
+        self.assertEqual(user.email, "lars@email-conflict.invalid")
+        self.login()
+        user.refresh_from_db()
+        self.assertEqual(user.email, "lars@email-conflict.invalid")
+
+    def test_an_account_already_linked_to_another_login_is_not_taken_over(self):
+        existing = self.passwordless("lars.first", "lars@example.org")
+        SocialAccount.objects.create(user=existing, provider=self.app.provider_id, uid="first")
+        self.assertNotEqual(self.login().pk, existing.pk)
 
 
 class SLSViewTest(SAMLViewsTestCase):

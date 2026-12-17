@@ -63,7 +63,7 @@ class AdminCustomizationsConfig(AppConfig):
                 socialaccount_app['models'].append(identity_providers_user_log_model)
 
             # 2. don't include the following apps
-            apps_to_hide = ['authtoken', 'auth', 'account', 'saml_auth', 'rbac']
+            apps_to_hide = ['authtoken', 'auth', 'account', 'saml_auth', 'rbac', 'identity_providers']
             if not getattr(settings, 'USE_RBAC', False):
                 apps_to_hide.append('rbac')
             if not getattr(settings, 'USE_IDENTITY_PROVIDERS', False):

@@ -426,11 +426,18 @@ class TestSanitizeUsername(TestCase):
     def test_invalid_characters_become_dashes(self):
         self.assertEqual(sanitize_username("cn=John Doe,ou=staff"), "cn-John-Doe-ou-staff")
 
+    def test_with_username_matching_invalid_characters_become_underscores_as_for_saml_and_lti(self):
+        self.assertEqual(sanitize_username("cn=John Doe,ou=staff", True), "cn_John_Doe_ou_staff")
+        self.assertEqual(sanitize_username(" john+lab ", True), "john_lab")
+        self.assertEqual(sanitize_username("john--smith", True), "john--smith")
+        self.assertEqual(sanitize_username("", True), "migrated-user")
+
     def test_empty_input_gets_a_placeholder(self):
         self.assertEqual(sanitize_username(""), "migrated-user")
 
     def test_length_is_capped(self):
         self.assertEqual(len(sanitize_username("x" * 300)), 150)
+        self.assertEqual(len(sanitize_username("x" * 300, True)), 150)
 
     def test_truncation_never_leaves_a_trailing_dash(self):
         self.assertFalse(sanitize_username("a" * 149 + "-" + "b" * 100).endswith("-"))

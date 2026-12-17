@@ -9,6 +9,7 @@ from django.contrib import admin
 
 from identity_providers.forms import ImportCSVsForm
 from identity_providers.models import (
+    IdentityProviderAccountLinking,
     IdentityProviderCategoryMapping,
     IdentityProviderGlobalRole,
     IdentityProviderGroupRole,
@@ -17,6 +18,7 @@ from identity_providers.models import (
 )
 from rbac.models import RBACGroup
 from saml_auth.models import SAMLConfiguration
+from users.models import ACCOUNT_KIND_CHOICES
 
 
 class IdentityProviderUserLogAdmin(admin.ModelAdmin):
@@ -38,6 +40,24 @@ class SAMLConfigurationInline(admin.StackedInline):
     extra = 0
     can_delete = True
     max_num = 1
+
+
+class IdentityProviderAccountLinkingForm(forms.ModelForm):
+    account_applies_to = forms.MultipleChoiceField(choices=ACCOUNT_KIND_CHOICES, widget=forms.CheckboxSelectMultiple, required=False, label="Applies to")
+
+    class Meta:
+        model = IdentityProviderAccountLinking
+        fields = ('account_match_by', 'account_on_match', 'account_applies_to')
+
+
+class IdentityProviderAccountLinkingInline(admin.StackedInline):
+    model = IdentityProviderAccountLinking
+    form = IdentityProviderAccountLinkingForm
+    extra = 0
+    max_num = 1
+    verbose_name = "Account linking"
+    verbose_name_plural = "Account linking"
+    fieldsets = ((None, {'fields': ('account_match_by', 'account_on_match', 'account_applies_to'), 'description': "Without an entry, first logins are not linked to existing accounts."}),)
 
 
 class IdentityProviderCategoryMappingInlineForm(forms.ModelForm):
@@ -146,6 +166,7 @@ class CustomSocialAppAdmin(SocialAppAdmin):
         self.inlines.append(IdentityProviderGroupRoleInline)
         self.inlines.append(RBACGroupInline)
         self.inlines.append(IdentityProviderCategoryMappingInline)
+        self.inlines.append(IdentityProviderAccountLinkingInline)
 
     def get_protocol(self, obj):
         return obj.provider

@@ -48,19 +48,22 @@ SELECTION_ROOTS = [
 FILED = {"1_a": {"10"}, "1_b": {"10"}, "1_kaf": {"30"}, "1_both": {"10", "30"}, "1_loose": set()}
 
 
-def selection_provider(selected, memberships=None):
+def selection_provider(selected, memberships=None, group_members=None, **options):
     memberships = memberships or {}
+    group_members = group_members or {}
 
     def answer(service, action, filter, pager):
         if service == "categoryUser":
             return {"objects": memberships.get(filter["userIdEqual"], [])}
+        if service == "groupUser":
+            return {"objects": [{"userId": user_id, "status": 0, "userRole": 1} for user_id in group_members.get(filter["groupIdEqual"], [])]}
         wanted = [entry_id for entry_id in filter["idIn"].split(",") if entry_id in FILED]
         if "categoryAncestorIdIn" in filter:
             roots = set(filter["categoryAncestorIdIn"].split(","))
             wanted = [entry_id for entry_id in wanted if FILED[entry_id] & roots]
         return {"objects": [{"id": entry_id} for entry_id in wanted]}
 
-    provider = make_provider(answer, source_category_ids=selected)
+    provider = make_provider(answer, source_category_ids=selected, **options)
     provider._all_categories = mock.Mock(return_value=SELECTION_ROOTS)
     return provider
 
@@ -93,7 +96,7 @@ class TestPlaylistAndGroupSelection(SimpleTestCase):
         sizes = [len(call.kwargs["filter"]["idIn"].split(",")) for call in provider._client.call.call_args_list if "categoryAncestorIdIn" not in call.kwargs["filter"]]
         self.assertEqual(sizes, [500, 201])
 
-    def test_a_group_comes_over_only_as_a_member_of_a_chosen_category(self):
+    def test_a_group_in_categories_comes_over_only_as_a_member_of_a_chosen_one(self):
         memberships = {
             "Staff": [{"status": 1, "categoryFullIds": "30>31"}, {"status": 1, "categoryFullIds": "10>12>13"}],
             "KafOnly": [{"status": 1, "categoryFullIds": "30>31"}],
@@ -104,10 +107,26 @@ class TestPlaylistAndGroupSelection(SimpleTestCase):
         verdicts = {group: provider.group_in_selection(group) for group in memberships}
         self.assertEqual(verdicts, {"Staff": True, "KafOnly": False, "Pending": False, "Nowhere": False})
 
+    def test_a_group_in_no_category_comes_over_only_when_asked_for(self):
+        self.assertFalse(selection_provider("10").group_in_selection("Nowhere"))
+        self.assertTrue(selection_provider("10", migrate_uncategorized_groups=True).group_in_selection("Nowhere"))
+
+    def test_a_group_in_no_category_comes_over_on_a_migration_restricted_to_one_of_its_members(self):
+        provider = selection_provider(
+            "10", group_members={"Lecturers": ["asmith", "bjones"], "Students": ["cdoe"]}, restrict_to_users=True, source_user_ids="asmith", migrate_uncategorized_groups=True
+        )
+        self.assertTrue(provider.group_in_selection("Lecturers"))
+        self.assertFalse(provider.group_in_selection("Students"))
+
     def test_the_groups_phase_leaves_out_groups_of_other_instances(self):
         provider = selection_provider("10", {"Staff": [{"status": 1, "categoryFullIds": "10"}], "KafOnly": [{"status": 1, "categoryFullIds": "30"}]})
         provider._client.list_page_by_index.return_value = ([{"id": "KafOnly"}, {"id": "Staff"}], {"page": 2})
         self.assertEqual(provider.list_page("groups", {}, 50), (["Staff"], {"page": 2}))
+
+    def test_the_groups_phase_keeps_a_group_in_no_category_when_asked_for(self):
+        provider = selection_provider("10", {"KafOnly": [{"status": 1, "categoryFullIds": "30"}]}, migrate_uncategorized_groups=True)
+        provider._client.list_page_by_index.return_value = ([{"id": "KafOnly"}, {"id": "Lecturers"}], {"page": 2})
+        self.assertEqual(provider.list_page("groups", {}, 50), (["Lecturers"], {"page": 2}))
 
 
 class TestPlaylists(SimpleTestCase):
@@ -178,6 +197,11 @@ class TestPeopleAndGroups(SimpleTestCase):
         provider = selection_provider("10", memberships={"Staff": [{"status": 1, "categoryFullIds": "10>11"}]})
         provider._client.list_page_by_index.return_value = ([{"id": "Staff"}, {}], {"page": 2})
         self.assertEqual(provider.list_page("groups", {}, 50), (["Staff"], {"page": 2}))
+
+    def test_the_groups_phase_keeps_a_group_in_no_category_when_asked_for(self):
+        provider = selection_provider("10", {"KafOnly": [{"status": 1, "categoryFullIds": "30"}]}, migrate_uncategorized_groups=True)
+        provider._client.list_page_by_index.return_value = ([{"id": "KafOnly"}, {"id": "Lecturers"}], {"page": 2})
+        self.assertEqual(provider.list_page("groups", {}, 50), (["Lecturers"], {"page": 2}))
         self.assertEqual(provider._client.list_page_by_index.call_args.args[3], {"typeIn": str(USER_TYPE_GROUP)})
 
     def test_a_group_with_its_active_members(self):
@@ -198,6 +222,13 @@ class TestPeopleAndGroups(SimpleTestCase):
         self.assertEqual(group["name"], "Retired employees")
         self.assertEqual(group["description"], "gone fishing")
         self.assertEqual(group["members"], [{"userId": "jdoe", "role": "member"}, {"userId": "asmith", "role": "manager"}])
+
+    def test_a_migration_restricted_to_users_brings_only_them_from_a_group(self):
+        provider = selection_provider("10", group_members={"Employees": ["asmith", "bjones", "cdoe"]}, restrict_to_users=True, source_user_ids="asmith,cdoe")
+        provider._client.call.side_effect = lambda service, action, **params: (
+            {"id": "Employees"} if service == "user" else {"objects": [{"userId": user_id, "status": 0, "userRole": 1} for user_id in ("asmith", "bjones", "cdoe")]}
+        )
+        self.assertEqual([member["userId"] for member in provider.fetch_group("Employees")["members"]], ["asmith", "cdoe"])
 
     def test_a_group_with_no_readable_name_is_named_after_its_id(self):
         provider = make_provider(lambda service, action, **params: {} if service == "user" else {"objects": []})

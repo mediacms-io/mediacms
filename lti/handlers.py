@@ -16,11 +16,12 @@ import logging
 from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.contrib.auth import login
+from django.db import transaction
 from django.utils import timezone
 
 from files.models import Category
 from rbac.models import RBACGroup, RBACMembership, RBACRole
-from users.models import User
+from users.models import CONFLICT_EMAIL_DOMAIN, User, conflict_email, unique_username
 
 from .models import LTIResourceLink, LTIRoleMapping, LTIUserMapping
 
@@ -169,10 +170,18 @@ def provision_lti_user(platform, claims):
                 defaults={'user': user},
             )
 
+    linking = platform.account_linking
+    username = linking.username_from_claims(claims) if linking and user is None else ""
+    if user is None and linking:
+        with transaction.atomic():
+            user = User.account_to_link(linking, email, username, LTIUserMapping.objects.filter(platform__platform_id=platform.platform_id))
+            if user is not None:
+                LTIUserMapping.objects.create(platform=platform, lti_user_id=lti_user_id, user=user)
+
     if user is not None:
         update_fields = []
 
-        if email and user.email != email:
+        if email and user.email != email and not user.email.endswith(f"@{CONFLICT_EMAIL_DOMAIN}"):
             user.email = email
             update_fields.append('email')
         if given_name and user.first_name != given_name:
@@ -190,14 +199,20 @@ def provision_lti_user(platform, claims):
 
         return user
 
-    username = generate_username_from_lti(lti_user_id, email, given_name, family_name)
-    if User.objects.filter(username=username).exists():
-        username = f"{username}_{hashlib.md5(lti_user_id.encode()).hexdigest()[:6]}"
-        base = username
-        suffix = 1
-        while User.objects.filter(username=username).exists():
-            username = f"{base}_{suffix}"
-            suffix += 1
+    if linking and username:
+        username = unique_username(username)
+    else:
+        username = generate_username_from_lti(lti_user_id, email, given_name, family_name)
+        if User.objects.filter(username=username).exists():
+            username = f"{username}_{hashlib.md5(lti_user_id.encode()).hexdigest()[:6]}"
+            base = username
+            suffix = 1
+            while User.objects.filter(username=username).exists():
+                username = f"{base}_{suffix}"
+                suffix += 1
+
+    if linking and email and User.objects.filter(email__iexact=email).exists():
+        email = conflict_email(username)
 
     user = User.objects.create_user(
         username=username,
@@ -208,7 +223,7 @@ def provision_lti_user(platform, claims):
         is_active=True,
     )
 
-    if email:
+    if email and not email.endswith(f"@{CONFLICT_EMAIL_DOMAIN}"):
         try:
             EmailAddress.objects.create(user=user, email=email, verified=True, primary=True)
         except Exception:

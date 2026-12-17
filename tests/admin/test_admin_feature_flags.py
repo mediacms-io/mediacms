@@ -18,6 +18,7 @@ from cms import urls as cms_urls
 from files.models import Category
 from files.tests import create_account
 from identity_providers.models import (
+    IdentityProviderAccountLinking,
     IdentityProviderCategoryMapping,
     IdentityProviderGlobalRole,
     IdentityProviderGroupRole,
@@ -29,7 +30,7 @@ from saml_auth.models import SAMLConfiguration
 
 PASSWORD = "admin-flags-password"
 FLAGGED_MODELS = (RBACGroup, RBACMembership, SAMLConfiguration, IdentityProviderUserLog, LoginOption, SocialApp, SocialAccount)
-INLINE_PREFIXES = ("saml_configurations", "global_roles", "group_roles", "rbac_groups", "category_mapping")
+INLINE_PREFIXES = ("saml_configurations", "global_roles", "group_roles", "rbac_groups", "category_mapping", "account_linking")
 
 
 NON_ADMIN_PATTERNS = [p for p in cms_urls.urlpatterns if getattr(p, "app_name", None) != "admin"]
@@ -142,6 +143,7 @@ class FlaggedAppListTest(FlaggedAdminTestCase):
         self.assertEqual(labels[:3], ["files", "users", "socialaccount"])
         self.assertNotIn("rbac", labels)
         self.assertNotIn("saml_auth", labels)
+        self.assertNotIn("identity_providers", labels)
         self.assertIn("RBACGroup", apps["users"])
         self.assertIn("EmailAddress", apps["users"])
         self.assertIn("LoginOption", apps["socialaccount"])
@@ -303,7 +305,7 @@ class SocialAppAdminTest(FlaggedAdminTestCase):
         with override_settings(USE_SAML=False):
             without_saml = identity_providers.admin.CustomSocialAppAdmin(SocialApp, self.site).inlines
         self.assertNotIn(identity_providers.admin.SAMLConfigurationInline, without_saml)
-        self.assertEqual(len(without_saml), 4)
+        self.assertEqual(len(without_saml), 5)
 
     def test_form_labels_and_required_fields(self):
         response = self.client.get(reverse("admin:socialaccount_socialapp_add"))
@@ -331,6 +333,20 @@ class SocialAppAdminTest(FlaggedAdminTestCase):
         self.assertEqual(list(IdentityProviderCategoryMapping.objects.filter(identity_provider=app).values_list("name", "map_to__uid")), [("chem", self.category.uid)])
         self.assertIn(self.category, RBACGroup.objects.get(identity_provider=app, uid="chem").categories.all())
 
+    def test_account_linking_is_saved_from_the_inline(self):
+        data = self.app_data("linking-idp")
+        data.update(
+            {
+                "account_linking-TOTAL_FORMS": "1",
+                "account_linking-0-account_match_by": "username",
+                "account_linking-0-account_on_match": "create",
+                "account_linking-0-account_applies_to": ["regular", "editor"],
+            }
+        )
+        self.assertEqual(self.client.post(reverse("admin:socialaccount_socialapp_add"), data).status_code, 302)
+        linking = IdentityProviderAccountLinking.objects.get(identity_provider__provider_id="linking-idp")
+        self.assertEqual((linking.account_match_by, linking.account_on_match, linking.account_applies_to), ("username", "create", ["regular", "editor"]))
+
     def test_csv_rows_matching_existing_groups_are_skipped(self):
         groups_csv = SimpleUploadedFile("groups.csv", b"group_id,name\nexisting,Other name\nnew-uid,Existing IdP group\nfresh,Fresh group\n", content_type="text/csv")
         data = self.app_data("flags-idp", groups_csv=groups_csv)
@@ -347,6 +363,7 @@ class SocialAppAdminTest(FlaggedAdminTestCase):
             "group_roles": list(IdentityProviderGroupRole.objects.filter(identity_provider=self.idp)),
             "rbac_groups": list(RBACGroup.objects.filter(identity_provider=self.idp)),
             "category_mapping": list(IdentityProviderCategoryMapping.objects.filter(identity_provider=self.idp)),
+            "account_linking": [],
         }
         for prefix, objects in rows.items():
             data[f"{prefix}-TOTAL_FORMS"] = str(len(objects))

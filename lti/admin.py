@@ -2,10 +2,14 @@
 Django Admin for LTI models
 """
 
+from django import forms
 from django.contrib import admin, messages
 from django.utils.html import format_html
 
+from users.models import ACCOUNT_KIND_CHOICES
+
 from .models import (
+    LTIAccountLinking,
     LTILaunchLog,
     LTIPlatform,
     LTIResourceLink,
@@ -13,6 +17,47 @@ from .models import (
     LTIToolKeys,
     LTIUserMapping,
 )
+
+
+class LTIAccountLinkingForm(forms.ModelForm):
+    account_applies_to = forms.MultipleChoiceField(choices=ACCOUNT_KIND_CHOICES, widget=forms.CheckboxSelectMultiple, required=False, label="Applies to")
+
+    class Meta:
+        model = LTIAccountLinking
+        fields = '__all__'
+        labels = {
+            'username_claim': "Username taken from",
+            'username_lowercase': "Lowercase username",
+            'username_regex_match': "Pattern to match",
+            'username_regex_replace': "Replace with",
+        }
+
+
+@admin.register(LTIAccountLinking)
+class LTIAccountLinkingAdmin(admin.ModelAdmin):
+    """Admin for account linking settings shared by LTI platforms"""
+
+    form = LTIAccountLinkingForm
+    list_display = ['name', 'account_match_by', 'account_on_match', 'platform_names']
+    search_fields = ['name']
+
+    fieldsets = (
+        (
+            None,
+            {
+                'fields': ('name', 'account_match_by', 'username_claim', 'username_lowercase', 'username_regex_match', 'username_regex_replace', 'account_on_match', 'account_applies_to'),
+                'description': "Decides what a person's first launch does when MediaCMS may already have an account for them. Applies to the LTI platforms that select these settings under Account Linking. To name new accounts from the launch without ever using an existing one, set 'Account on match' to 'Create a new account'.",
+            },
+        ),
+    )
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related('platforms')
+
+    def platform_names(self, obj):
+        return ", ".join(platform.name for platform in obj.platforms.all()) or '-'
+
+    platform_names.short_description = 'Platforms'
 
 
 @admin.register(LTIPlatform)
@@ -30,6 +75,7 @@ class LTIPlatformAdmin(admin.ModelAdmin):
         ('JWK Configuration', {'fields': ('key_set_url',), 'classes': ('collapse',)}),
         ('Deployment & Features', {'fields': ('deployment_ids', 'enable_nrps', 'enable_deep_linking')}),
         ('Auto-Provisioning Settings', {'fields': ('remove_from_groups_on_unenroll',)}),
+        ('Account Linking', {'fields': ('account_linking',)}),
         ('Timestamps', {'fields': ('created_at', 'updated_at'), 'classes': ('collapse',)}),
     )
 
