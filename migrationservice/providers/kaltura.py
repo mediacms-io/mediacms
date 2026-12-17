@@ -8,6 +8,8 @@ from xml.etree import ElementTree
 import requests
 from django.conf import settings
 
+from users.models import username_from_identity
+
 from .base import BaseProvider
 
 logger = logging.getLogger(__name__)
@@ -114,6 +116,7 @@ PROFILE_MIN_RATIO = 0.6
 PROFILE_MAX_RATIO = 1.4
 
 CATEGORY_TITLE_MAX = 100
+
 USERNAME_MAX = 150
 
 USERNAME_INVALID = re.compile(r"[^\w.@-]", re.ASCII)
@@ -845,12 +848,16 @@ def match_flavors_to_profiles(flavors, profiles):
     return pairs
 
 
-def sanitize_username(value):
-    """Turn a Kaltura user id into something the MediaCMS username validator accepts"""
-    cleaned = USERNAME_INVALID.sub("-", (value or "").strip())
-    cleaned = re.sub(r"-{2,}", "-", cleaned).strip("-")
-    if not cleaned:
-        return "migrated-user"
+def sanitize_username(value, match_by_username=False):
+    """Turn a source user id into a username the MediaCMS validator accepts.
+
+    With username matching on it follows the SAML and LTI rule, so the accounts they create
+    and the migrated ones meet under one name.
+    """
+    value = (value or "").strip()
+    if match_by_username:
+        return username_from_identity(value) or "migrated-user"
+    cleaned = re.sub(r"-{2,}", "-", USERNAME_INVALID.sub("-", value)).strip("-")
     return cleaned[:USERNAME_MAX].strip("-") or "migrated-user"
 
 
@@ -869,11 +876,13 @@ class KalturaProvider(BaseProvider):
         "create_users": False,
         "source_category_ids": "",
         "migrate_groups": False,
+        "migrate_uncategorized_groups": False,
         "migrate_playlists": False,
         "rollup_subcategories": True,
         "lti_platform_id": "",
         "import_captions": True,
         "preserve_views": True,
+        "migrate_last_played": False,
         "preserve_publish_state": True,
         "skip_transcoding": True,
         "created_after": None,
@@ -882,6 +891,8 @@ class KalturaProvider(BaseProvider):
         "max_items": None,
         "restrict_to_users": False,
         "source_user_ids": "",
+        "merge_users_sharing_email": False,
+        "match_users_by_username": False,
         "role_map": DEFAULT_ROLE_MAP,
     }
 
@@ -1091,20 +1102,32 @@ class KalturaProvider(BaseProvider):
         return bool(existing - self.outside_selection(sorted(existing)))
 
     def group_in_selection(self, group_id):
+        """A group in categories comes over with a chosen one. A group in none, such as a
+        KMS group managed under /groups/manage, belongs to the whole portal and comes over
+        with migrate_uncategorized_groups, on a migration restricted to users only when one
+        of them is a member.
+        """
         chosen = set(self.restricted_category_ids())
+        in_categories = False
         page_index = 1
         while True:
             result = self.client.call("categoryUser", "list", filter={"userIdEqual": str(group_id)}, pager={"pageSize": 500, "pageIndex": page_index})
             objects = (result.get("objects") or []) if isinstance(result, dict) else []
             for membership in objects:
+                in_categories = True
                 if membership.get("status") != CATEGORY_USER_ACTIVE:
                     continue
                 path = str(membership.get("categoryFullIds") or membership.get("categoryId") or "")
                 if chosen & set(path.split(">")):
                     return True
             if len(objects) < 500:
-                return False
+                break
             page_index += 1
+
+        if in_categories or not self.options.get("migrate_uncategorized_groups"):
+            return False
+        restricted = set(self.restricted_user_ids())
+        return not restricted or any(member["userId"] in restricted for member in self.fetch_group_members(group_id))
 
     def within_selection(self, full_name):
         """Whether a path is one of the chosen roots or sits beneath one"""
@@ -1284,11 +1307,16 @@ class KalturaProvider(BaseProvider):
         screenName is the readable name, the id being a slug like Retired_Employees.
         """
         group = self.client.call("user", "get", userId=source_id)
+        members = self.fetch_group_members(source_id)
+        restricted = set(self.restricted_user_ids())
+        if restricted:
+            # a migration restricted to users brings only them, not everyone sharing a group with them
+            members = [member for member in members if member["userId"] in restricted]
         return {
             "id": str(group.get("id") or source_id),
             "name": group.get("screenName") or group.get("fullName") or str(source_id),
             "description": group.get("description") or "",
-            "members": self.fetch_group_members(source_id),
+            "members": members,
         }
 
     def fetch_group_members(self, source_id):

@@ -1,10 +1,85 @@
 import json
+import re
 
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from django.core.exceptions import ValidationError
 from django.db import models
 from jwcrypto import jwk
+
+from users.models import (
+    ACCOUNT_KIND_CHOICES,
+    ACCOUNT_MATCH_BY_CHOICES,
+    ACCOUNT_ON_MATCH_CHOICES,
+    default_account_applies_to,
+    username_from_identity,
+)
+
+LTI_CLAIM = "https://purl.imsglobal.org/spec/lti/claim/"
+
+
+class LTIAccountLinking(models.Model):
+    """Account linking settings shared by the LTI platforms pointing to it"""
+
+    name = models.CharField(max_length=255, unique=True, help_text="A name for these settings, e.g. 'itslearning'")
+    account_match_by = models.CharField(
+        max_length=20,
+        choices=[choice for choice in ACCOUNT_MATCH_BY_CHOICES if choice[0] != "none"],
+        default="email",
+        help_text="What a first launch is compared with to find an existing account",
+    )
+    account_on_match = models.CharField(max_length=20, choices=ACCOUNT_ON_MATCH_CHOICES, default="link", help_text="What happens when an existing account matches")
+    account_applies_to = models.JSONField(
+        default=default_account_applies_to,
+        help_text=f"Kinds of existing account a launch may take over: {', '.join(key for key, _ in ACCOUNT_KIND_CHOICES)}",
+    )
+    username_claim = models.CharField(
+        max_length=255,
+        default="email",
+        help_text="Launch claim holding the username: a top level claim such as email or sub, or <claim>.<field> for a field inside an LTI claim, such as ext.user_username, lis.person_sourcedid or custom.<name> for a custom parameter",
+    )
+    username_lowercase = models.BooleanField(default=True, help_text="Lowercase the username, before the regular expression is applied")
+    username_regex_match = models.CharField(max_length=255, blank=True, help_text=r"Optional regular expression applied to the username, e.g. ^au(\d{2,7})$")
+    username_regex_replace = models.CharField(max_length=255, blank=True, help_text="Replacement for the regular expression, e.g. $1@au.dk")
+
+    class Meta:
+        verbose_name = 'LTI Account Linking'
+        verbose_name_plural = 'LTI Account Linking'
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        super().clean()
+        if self.username_regex_match:
+            try:
+                pattern = re.compile(self.username_regex_match)
+            except re.error as exc:
+                raise ValidationError({"username_regex_match": f"Not a valid regular expression: {exc}"})
+            try:
+                pattern.sub(self.replacement(), "")
+            except re.error as exc:
+                raise ValidationError({"username_regex_replace": f"Not a valid replacement for the pattern: {exc}"})
+
+    def replacement(self):
+        return re.sub(r"\$(\d+)", r"\\g<\1>", self.username_regex_replace)
+
+    def username_from_claims(self, claims):
+        """The username a launch names, read from the configured claim and transformed"""
+        claim, _, field = self.username_claim.partition(".")
+        if field:
+            container = claims.get(LTI_CLAIM + claim) or claims.get(claim)
+            value = container.get(field) if isinstance(container, dict) else None
+        else:
+            value = claims.get(self.username_claim)
+        # a list or an object is no username, and str() of one would make a shared bogus one
+        value = str(value).strip() if isinstance(value, (str, int)) else ""
+        if self.username_lowercase:
+            value = value.lower()
+        if value and self.username_regex_match:
+            value = re.sub(self.username_regex_match, self.replacement(), value)
+        return username_from_identity(value) if value else ""
 
 
 class LTIPlatform(models.Model):
@@ -25,6 +100,15 @@ class LTIPlatform(models.Model):
     enable_deep_linking = models.BooleanField(default=True, help_text="Enable Deep Linking 2.0")
 
     remove_from_groups_on_unenroll = models.BooleanField(default=False, help_text="Remove users from RBAC groups when they're no longer in the course")
+
+    account_linking = models.ForeignKey(
+        LTIAccountLinking,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="platforms",
+        help_text="Account linking settings for first launches. Leave empty to give every LMS user their own account.",
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

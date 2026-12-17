@@ -487,6 +487,8 @@ class PanoptoProvider(BaseProvider):
         "import_personal_folders": True,
         "restrict_to_users": False,
         "source_user_ids": "",
+        "merge_users_sharing_email": False,
+        "match_users_by_username": False,
         "preserve_views": True,
         "migrate_playlists": True,
         "lti_platform_id": "",

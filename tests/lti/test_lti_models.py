@@ -5,12 +5,19 @@ from django.db import IntegrityError
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from jwcrypto import jwk
-from lti_testkit import CLIENT_ID, ISSUER, create_platform, tool_public_key
+from lti_testkit import (
+    CLIENT_ID,
+    ISSUER,
+    create_account_linking,
+    create_platform,
+    tool_public_key,
+)
 
 from files.models import Category
 from files.tests import create_account
 from lti.keys import get_jwks, load_public_key
 from lti.models import (
+    LTIAccountLinking,
     LTILaunchLog,
     LTIPlatform,
     LTIResourceLink,
@@ -169,6 +176,24 @@ class LTIAdminTest(TestCase):
         self.assertEqual(model_admin.deep_linking_enabled(self.platform), "✓")
         self.assertEqual(model_admin.nrps_enabled(disabled), "✗")
         self.assertEqual(model_admin.deep_linking_enabled(disabled), "✗")
+
+    def test_account_linking_admin_saves_which_accounts_a_launch_may_take_over(self):
+        model_admin = site._registry[LTIAccountLinking]
+        linking = create_account_linking(name="itslearning")
+        form_class = model_admin.get_form(RequestFactory().get("/"), linking)
+        data = {field: getattr(linking, field) for field in form_class.base_fields}
+        data.update({"account_applies_to": ["regular", "advanced"]})
+        form = form_class(data, instance=linking)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.save().account_applies_to, ["regular", "advanced"])
+
+    def test_account_linking_admin_lists_its_platforms(self):
+        model_admin = site._registry[LTIAccountLinking]
+        linking = create_account_linking()
+        self.assertEqual(model_admin.platform_names(linking), "-")
+        self.platform.account_linking = linking
+        self.platform.save()
+        self.assertEqual(model_admin.platform_names(linking), self.platform.name)
 
     def test_user_mapping_admin_shows_user_link_and_email(self):
         model_admin = site._registry[LTIUserMapping]

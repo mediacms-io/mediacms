@@ -89,6 +89,24 @@ class TestCrud(ApiTestCase):
         response = self.client.post(API, data=json.dumps(payload), content_type="application/json")
         self.assertEqual(response.status_code, 400)
 
+    def test_merging_by_email_and_matching_by_username_cannot_both_be_on(self):
+        options = {"merge_users_sharing_email": True, "match_users_by_username": True}
+        payload = {"name": "Both", "provider": "kaltura", "connection": CONNECTION, "options": options}
+        response = self.client.post(API, data=json.dumps(payload), content_type="application/json")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("cannot both be on", response.content.decode())
+
+    def test_the_new_matching_and_history_options_must_be_booleans(self):
+        for key in ("merge_users_sharing_email", "match_users_by_username", "migrate_uncategorized_groups", "migrate_last_played"):
+            for value in ("false", "0", 0, None):
+                with self.subTest(key=key, value=value):
+                    payload = {"name": "Typed", "provider": "kaltura", "connection": CONNECTION, "options": {key: value}}
+                    response = self.client.post(API, data=json.dumps(payload), content_type="application/json")
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn(key, response.content.decode())
+            payload = {"name": "Typed", "provider": "kaltura", "connection": CONNECTION, "options": {key: False}}
+            self.assertEqual(self.client.post(API, data=json.dumps(payload), content_type="application/json").status_code, 201, key)
+
     def test_restricting_to_users_without_any_user_is_rejected(self):
         for raw in ["", "   ", ",", " , "]:
             payload = {
