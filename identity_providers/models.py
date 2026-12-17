@@ -2,6 +2,13 @@ from allauth.socialaccount.models import SocialApp
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from users.models import (
+    ACCOUNT_KIND_CHOICES,
+    ACCOUNT_MATCH_BY_CHOICES,
+    ACCOUNT_ON_MATCH_CHOICES,
+    default_account_applies_to,
+)
+
 
 class IdentityProviderUserLog(models.Model):
     identity_provider = models.ForeignKey(SocialApp, on_delete=models.CASCADE, related_name='saml_logs')
@@ -108,6 +115,23 @@ class IdentityProviderCategoryMapping(models.Model):
         if group:
             group.categories.remove(self.map_to)
         super().delete(*args, **kwargs)
+
+
+class IdentityProviderAccountLinking(models.Model):
+    identity_provider = models.OneToOneField(SocialApp, on_delete=models.CASCADE, related_name='account_linking')
+    account_match_by = models.CharField(max_length=20, choices=ACCOUNT_MATCH_BY_CHOICES, default="none", help_text="What a first login is compared with to find an existing account")
+    account_on_match = models.CharField(max_length=20, choices=ACCOUNT_ON_MATCH_CHOICES, default="link", help_text="What happens when an existing account matches")
+    account_applies_to = models.JSONField(
+        default=default_account_applies_to,
+        help_text=f"Kinds of existing account a login may take over: {', '.join(key for key, _ in ACCOUNT_KIND_CHOICES)}",
+    )
+
+    class Meta:
+        verbose_name = "Account linking"
+        verbose_name_plural = "Account linking"
+
+    def __str__(self):
+        return f"Account linking for {self.identity_provider}"
 
 
 class LoginOption(models.Model):

@@ -47,6 +47,8 @@ happily and then has nothing to hand over.
 | Migrate all users | off | Every account on the instance, whether or not it owns a recording. Read over SOAP, since the REST API will not list users. |
 | Only migrate below listed users | off | Only recordings owned by the listed users, given as Panopto user ids, usernames or emails. The others are recorded as skipped. |
 | Only migrate users that own media | on | An owner is created as their recordings arrive. A recording whose owner cannot be resolved goes to `admin`. |
+| Merge users that share an email | off | Panopto users with the same email become one MediaCMS account, unless either is staff. Only for sources where an email always belongs to one person, since people sharing an address would see each other's private media. Cannot be on together with the next option. |
+| Match existing users by username | off | Link a Panopto user to the MediaCMS account with the same username rather than the same email, so accounts sharing an email stay apart. Staff accounts are never linked, and a new account whose email is taken gets an `email-conflict.invalid` address. New usernames follow the SAML and LTI rule. Cannot be on together with the previous option. |
 | Import captions | on | Only when Panopto offers a caption file for the recording. The caption keeps its language: a Danish caption arrives as Danish. |
 | Preserve views | on | The play count is the sum of the Views Panopto reports for the recording (SOAP UsageReporting GetSessionSummaryUsage, daily totals since 2000). If that cannot be read, the number of people who watched it is carried over instead. Panopto counts the migration's own download as a view, so each run adds one there; the count is read before the download, so it is not carried over. |
 | Migrate playlists | on | Playlists in the chosen folders, holding their recordings that any migration of this Panopto brought over. Panopto does not expose who made a playlist, so it goes to whoever owns most of its recordings, or to the fallback owner if none was migrated; the log says which. A playlist waiting on a failed recording is recorded as failed, and a re-run adds the recording to it. |
@@ -64,10 +66,13 @@ The owner is the creator `/sessions/{id}` names, and `/users/{id}` gives their u
 email and system role. Accounts are matched the way Kaltura's are (see *How users are
 matched* in the Kaltura docs): an earlier record first, then the email, then the username.
 Panopto lets several accounts share an email, typically a native one and the one an LMS
-created, such as `jdoe` and `MoodleTrial-Instance\jdoe`. They stay two accounts: the second
-gets its own username and a unique address on the reserved `email-conflict.invalid` domain,
-the run log names the conflict, and searching users for that domain afterwards lists every
-account whose email an administrator still has to set.
+created, such as `jdoe` and `MoodleTrial-Instance\jdoe`. The second gets its own username and
+a unique address on the reserved `email-conflict.invalid` domain, the run log names the
+conflict, and searching users for that domain afterwards lists every account whose email an
+administrator still has to set. With **Merge users that share an email** on, they land on one
+account instead, unless either maps to editor, manager or admin.
+With **Match existing users by username** on, the Panopto username links instead of the email
+(see the Kaltura docs for the details).
 
 With **Migrate all users** off, only people who own a migrated recording, or who a migrated
 folder or recording names, get an account. A new account takes Panopto's system role,

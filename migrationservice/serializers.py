@@ -22,6 +22,9 @@ SERVER_OPTIONS = ("initiated_by",)
 
 USER_CHOICES = ("restrict_to_users", "create_users", "migrate_all_users")
 
+# a string such as "false" is truthy, and these decide whose media lands on which account
+STRICT_BOOLEAN_OPTIONS = ("merge_users_sharing_email", "match_users_by_username", "migrate_uncategorized_groups", "migrate_last_played")
+
 
 def one_user_choice(options):
     """The options with exactly one user choice set: the narrowest named, or migrate all"""
@@ -161,6 +164,13 @@ class MigrationServiceSerializer(serializers.ModelSerializer):
                     # an unscoped migration would sweep a whole portal by accident
                     raise serializers.ValidationError({"options": "Pick at least one category to migrate. Test the connection first to load them."})
                 options["source_category_ids"] = ",".join(category_ids)
+
+            not_boolean = [key for key in STRICT_BOOLEAN_OPTIONS if key in options and not isinstance(options[key], bool)]
+            if not_boolean:
+                raise serializers.ValidationError({"options": f"These options must be true or false: {', '.join(not_boolean)}"})
+
+            if options.get("merge_users_sharing_email") and options.get("match_users_by_username"):
+                raise serializers.ValidationError({"options": "Merge users that share an email and Match existing users by username cannot both be on: username matching never links by email."})
 
             options = one_user_choice(options)
             stored_options = self.instance.options if self.instance else {}

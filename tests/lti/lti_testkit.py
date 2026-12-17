@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from jwcrypto import jwk
 
-from lti.models import LTIPlatform, LTIToolKeys
+from lti.models import LTIAccountLinking, LTIPlatform, LTIToolKeys
 
 ISSUER = "https://lms.example.com"
 CLIENT_ID = "mediacms-client"
@@ -49,6 +49,10 @@ def create_platform(name=None, platform_id=ISSUER, client_id=CLIENT_ID, **fields
     }
     defaults.update(fields)
     return LTIPlatform.objects.create(name=name or f"Moodle {uuid.uuid4().hex[:8]}", platform_id=platform_id, client_id=client_id, **defaults)
+
+
+def create_account_linking(name=None, **fields):
+    return LTIAccountLinking.objects.create(name=name or f"Linking {uuid.uuid4().hex[:8]}", **fields)
 
 
 def launch_claims(nonce=None, sub="lti-user-1", message_type="LtiResourceLinkRequest", roles=None, context=None, custom=None, **extra):

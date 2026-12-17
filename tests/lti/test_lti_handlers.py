@@ -4,10 +4,12 @@ from unittest import mock
 from allauth.account.models import EmailAddress
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.sessions.backends.db import SessionStore
+from django.core.exceptions import ValidationError
 from django.test import RequestFactory, TestCase, override_settings
 from lti_testkit import (
     CLAIM,
     LIS_MEMBERSHIP,
+    create_account_linking,
     create_platform,
     encode_publishdata,
     launch_claims,
@@ -26,7 +28,12 @@ from lti.handlers import (
     resolve_group_role,
     validate_lti_session,
 )
-from lti.models import LTIResourceLink, LTIRoleMapping, LTIUserMapping
+from lti.models import (
+    LTIAccountLinking,
+    LTIResourceLink,
+    LTIRoleMapping,
+    LTIUserMapping,
+)
 from rbac.models import RBACGroup, RBACMembership
 from users.models import User
 
@@ -103,6 +110,118 @@ class ProvisionLTIUserTest(TestCase):
         with self.assertRaisesMessage(ValueError, "Missing 'sub' claim"):
             provision_lti_user(self.platform, {"email": "x@example.com"})
         self.assertFalse(User.objects.filter(email="x@example.com").exists())
+
+
+class LTIAccountLinkingTest(TestCase):
+    def platform(self, client_id="mediacms-client", **linking):
+        return create_platform(client_id=client_id, account_linking=create_account_linking(**linking))
+
+    def passwordless(self, username, email, **fields):
+        user = create_account(username=username, email=email, **fields)
+        user.set_unusable_password()
+        user.save()
+        return user
+
+    def test_without_linking_a_taken_email_gets_a_separate_account_with_the_same_email(self):
+        existing = self.passwordless("jane.saml", "jane.doe@school.example.com")
+        user = provision_lti_user(create_platform(), launch_claims(sub="sub-default"))
+        self.assertNotEqual(user.pk, existing.pk)
+        self.assertEqual((user.username, user.email), ("jane_doe", "jane.doe@school.example.com"))
+        self.assertTrue(EmailAddress.objects.filter(user=user, email=user.email, verified=True).exists())
+
+    def test_a_first_launch_takes_over_the_account_holding_its_email(self):
+        existing = self.passwordless("jane.saml", "Jane.Doe@school.example.com")
+        user = provision_lti_user(self.platform(), launch_claims(sub="sub-link"))
+        self.assertEqual(user.pk, existing.pk)
+        self.assertTrue(LTIUserMapping.objects.filter(lti_user_id="sub-link", user=existing).exists())
+
+    def test_a_staff_account_is_not_taken_over_and_the_new_account_gets_a_reserved_address(self):
+        manager = self.passwordless("jane.manager", "jane.doe@school.example.com", is_manager=True)
+        user = provision_lti_user(self.platform(), launch_claims(sub="sub-staff"))
+        self.assertNotEqual(user.pk, manager.pk)
+        self.assertEqual((user.username, user.email), ("jane.doe@school.example.com", "jane.doe-school.example.com@email-conflict.invalid"))
+        self.assertFalse(EmailAddress.objects.filter(user=user).exists())
+        again = provision_lti_user(self.platform(client_id="again"), launch_claims(sub="sub-staff"))
+        again.refresh_from_db()
+        self.assertEqual(again.email, "jane.doe-school.example.com@email-conflict.invalid")
+
+    def test_matching_by_a_transformed_custom_claim(self):
+        platform = self.platform(account_match_by="username", username_claim="custom.student_id", username_regex_match=r"^au(\d{2,7})$", username_regex_replace="$1@au.dk")
+        existing = self.passwordless("123456@au.dk", "someone.else@example.com")
+        user = provision_lti_user(platform, launch_claims(sub="sub-custom", custom={"student_id": "AU123456"}))
+        self.assertEqual(user.pk, existing.pk)
+
+    def test_matching_by_username_creates_the_account_under_that_username(self):
+        platform = self.platform(account_match_by="username", username_claim="lis.person_sourcedid")
+        claims = launch_claims(sub="sub-sourcedid", email="")
+        claims["https://purl.imsglobal.org/spec/lti/claim/lis"] = {"person_sourcedid": "Jane.Doe@AU.dk"}
+        self.assertEqual(provision_lti_user(platform, claims).username, "jane.doe@au.dk")
+
+    def test_with_matching_on_a_new_account_is_named_from_the_username_claim(self):
+        platform = self.platform(username_claim="custom.eppn")
+        create_account(username="JDoe@au.dk", email="other@example.com")
+        user = provision_lti_user(platform, launch_claims(sub="sub-named", email="new@example.com", custom={"eppn": "jdoe@au.dk"}))
+        self.assertEqual(user.username, "jdoe@au.dk-2")
+        long = provision_lti_user(platform, launch_claims(sub="sub-long", email="long@example.com", custom={"eppn": "x" * 200}))
+        self.assertEqual(long.username, "x" * 150)
+        again = provision_lti_user(platform, launch_claims(sub="sub-long2", email="long2@example.com", custom={"eppn": "x" * 200}))
+        self.assertEqual(again.username, "x" * 145 + "-2")
+
+    def test_create_policy_never_takes_over_an_account(self):
+        existing = self.passwordless("jane.saml", "jane.doe@school.example.com")
+        user = provision_lti_user(self.platform(account_on_match="create"), launch_claims(sub="sub-create"))
+        self.assertNotEqual(user.pk, existing.pk)
+        self.assertEqual(user.email, "jane.doe-school.example.com@email-conflict.invalid")
+
+    def test_an_account_with_a_password_is_taken_over_only_with_a_verified_email(self):
+        existing = create_account(username="jane.local", email="jane.doe@school.example.com", password="pw-123456!x")
+        first = provision_lti_user(self.platform(), launch_claims(sub="sub-pw"))
+        self.assertNotEqual(first.pk, existing.pk)
+        EmailAddress.objects.create(user=existing, email="jane.doe@school.example.com", verified=True, primary=True)
+        second = provision_lti_user(self.platform(client_id="pw2"), launch_claims(sub="sub-pw-other"))
+        self.assertEqual(second.pk, existing.pk)
+
+    def test_platforms_sharing_settings_both_link(self):
+        linking = create_account_linking()
+        first = self.passwordless("jane.saml", "jane.doe@school.example.com")
+        second = self.passwordless("john.saml", "john@school.example.com")
+        itslearning = [create_platform(client_id=client_id, platform_id=f"https://{client_id}.example.com", account_linking=linking) for client_id in ("a", "b")]
+        self.assertEqual(provision_lti_user(itslearning[0], launch_claims(sub="sub-a")), first)
+        self.assertEqual(provision_lti_user(itslearning[1], launch_claims(sub="sub-b", email="john@school.example.com")), second)
+
+    def test_a_platform_left_without_settings_after_they_are_deleted_stops_linking(self):
+        platform = self.platform()
+        platform.account_linking.delete()
+        platform.refresh_from_db()
+        existing = self.passwordless("jane.saml", "jane.doe@school.example.com")
+        self.assertNotEqual(provision_lti_user(platform, launch_claims(sub="sub-deleted")), existing)
+
+    def test_username_from_claims(self):
+        platform = LTIAccountLinking(username_claim="sub")
+        self.assertEqual(platform.username_from_claims({"sub": " Ab/C "}), "ab_c")
+        platform.username_lowercase = False
+        self.assertEqual(platform.username_from_claims({"sub": "AbC"}), "AbC")
+        platform.username_claim = "custom.missing"
+        self.assertEqual(platform.username_from_claims(launch_claims(custom={})), "")
+        platform.username_claim = "lis.person_sourcedid"
+        self.assertEqual(platform.username_from_claims({"sub": "x"}), "")
+
+    def test_an_invalid_regular_expression_is_refused(self):
+        with self.assertRaises(ValidationError):
+            LTIAccountLinking(name="broken", username_regex_match="(unclosed").full_clean()
+
+    def test_an_invalid_replacement_is_refused(self):
+        with self.assertRaises(ValidationError) as caught:
+            LTIAccountLinking(name="broken", username_regex_match=r"^au(\d+)$", username_regex_replace="$2@au.dk").full_clean()
+        self.assertIn("username_regex_replace", caught.exception.message_dict)
+        LTIAccountLinking(name="fine", username_regex_match=r"^au(\d+)$", username_regex_replace="$1@au.dk").full_clean()
+
+    def test_a_returning_user_does_not_depend_on_the_username_transform(self):
+        platform = self.platform()
+        user = provision_lti_user(platform, launch_claims(sub="sub-returning"))
+        LTIAccountLinking.objects.filter(pk=platform.account_linking_id).update(username_regex_match=r"^(.*)$", username_regex_replace="$2")
+        platform.refresh_from_db()
+        self.assertEqual(provision_lti_user(platform, launch_claims(sub="sub-returning")), user)
 
 
 class GenerateUsernameTest(TestCase):

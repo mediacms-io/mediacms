@@ -24,6 +24,7 @@ from files.models import (
 )
 from files.tests import create_account, create_media
 from lti.models import (
+    LTIAccountLinking,
     LTILaunchLog,
     LTIPlatform,
     LTIResourceLink,
@@ -84,6 +85,7 @@ def build_instances(superuser):
         TranscriptionRequest: TranscriptionRequest.objects.create(media=media),
         superuser.__class__: superuser,
         LTIPlatform: platform,
+        LTIAccountLinking: LTIAccountLinking.objects.create(name="Smoke linking"),
         LTIResourceLink: resource_link,
         LTIUserMapping: LTIUserMapping.objects.create(platform=platform, lti_user_id="lti-sub", user=superuser),
         LTIRoleMapping: LTIRoleMapping.objects.create(platform=platform, lti_role="Instructor", global_role="editor", group_role="manager"),

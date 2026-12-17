@@ -106,6 +106,18 @@ const OPTIONS = [
     help: 'Media owners are migrated together with their media.',
   },
   {
+    key: 'merge_users_sharing_email',
+    label: 'Merge users that share an email',
+    excludes: 'match_users_by_username',
+    help: 'Kaltura users with the same email, such as a native account and the one an LMS created, become one MediaCMS account. Only use this when an email always belongs to one person: otherwise people who share an address see each other\'s private media. Staff accounts are never merged. Off, the later user gets its own account with an @email-conflict.invalid address.',
+  },
+  {
+    key: 'match_users_by_username',
+    label: 'Match existing users by username',
+    excludes: 'merge_users_sharing_email',
+    help: 'Link a Kaltura user to the MediaCMS account with the same username instead of the same email, so people who share an email keep separate accounts. Staff accounts are never linked, and a new account whose email is already taken gets an @email-conflict.invalid address.',
+  },
+  {
     key: 'migrate_playlists',
     label: 'Migrate playlists',
     help: 'All playlists, users owning playlist, and media associated with the playlists are migrated, irrespective of above selections of users to migrate.',
@@ -127,11 +139,21 @@ const OPTIONS = [
     label: 'Migrate groups',
     help: 'All groups and group members are migrated, irrespective of above selections of users to migrate. Needs RBAC on.',
   },
+  {
+    key: 'migrate_uncategorized_groups',
+    label: 'Include groups in no category',
+    help: 'With Migrate groups, groups that belong to no category, such as KMS groups managed under /groups/manage, are migrated too. With Only migrate below listed users, only groups one of those users is in, with only those users as members.',
+  },
   { key: 'import_captions', label: 'Import captions', help: 'All captions for migrated media are migrated.' },
   {
     key: 'preserve_views',
     label: 'Import statistics (Plays/Views)',
     help: 'Play counts are migrated and added to migrated media.',
+  },
+  {
+    key: 'migrate_last_played',
+    label: 'Migrate last played date',
+    help: 'The date each media was last played on Kaltura is recorded as a view on that date. Play counts are not changed by this.',
   },
   {
     key: 'preserve_publish_state',
@@ -246,11 +268,15 @@ const DEFAULT_OPTIONS = Object.assign({
   preserve_publish_state: true,
   skip_transcoding: true,
   migrate_groups: false,
+  migrate_uncategorized_groups: false,
+  migrate_last_played: false,
   migrate_playlists: false,
   rollup_subcategories: true,
   lti_platform_id: '',
   restrict_to_users: false,
   source_user_ids: '',
+  merge_users_sharing_email: false,
+  match_users_by_username: false,
   source_category_ids: '',
   role_map: DEFAULT_ROLE_MAP,
 }, SCHEDULE_DEFAULTS);
@@ -284,6 +310,18 @@ const PANOPTO_OPTIONS = [
     group: USER_CHOICE,
     label: 'Only migrate users that own media',
     help: 'Owners are created as the recordings that belong to them arrive.',
+  },
+  {
+    key: 'merge_users_sharing_email',
+    label: 'Merge users that share an email',
+    excludes: 'match_users_by_username',
+    help: 'Panopto users with the same email, such as a native account and the one an LMS created, become one MediaCMS account. Only use this when an email always belongs to one person: otherwise people who share an address see each other\'s private media. Staff accounts are never merged. Off, the later user gets its own account with an @email-conflict.invalid address.',
+  },
+  {
+    key: 'match_users_by_username',
+    label: 'Match existing users by username',
+    excludes: 'merge_users_sharing_email',
+    help: 'Link a Panopto user to the MediaCMS account with the same username instead of the same email, so people who share an email keep separate accounts. Staff accounts are never linked, and a new account whose email is already taken gets an @email-conflict.invalid address.',
   },
   {
     key: 'import_captions',
@@ -325,6 +363,8 @@ const PANOPTO_DEFAULT_OPTIONS = Object.assign(
     migrate_all_users: false,
     restrict_to_users: false,
     source_user_ids: '',
+    merge_users_sharing_email: false,
+    match_users_by_username: false,
     create_users: true,
     import_personal_folders: true,
     import_captions: true,
@@ -666,7 +706,11 @@ export class MigrationEditPage extends Page {
 
   onOptionToggle(option, checked) {
     if (!option.group) {
-      this.setOptionValue(option.key, checked);
+      const next = Object.assign({}, this.state.options, { [option.key]: checked });
+      if (checked && option.excludes) {
+        next[option.excludes] = false;
+      }
+      this.safeSetState({ options: next });
       return;
     }
 

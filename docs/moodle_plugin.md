@@ -141,6 +141,23 @@ In MediaCMS, go to Administration > LTI 1.3 Integration > LTI Platforms > Add LT
 **Auto-Provision Settings**
 - **Remove from groups on unenroll:** yes
 
+**Account Linking**
+- **Account linking:** empty by default, so every LMS user gets their own account. To let a person's first launch use an account MediaCMS already has for them, pick settings created under **LTI 1.3 Integration > LTI Account Linking**. Several platforms can share the same settings, for example the platforms one LMS needs.
+
+The settings in **LTI Account Linking**:
+- **Account match by:** `Email` (default) or `Username`
+- **Username taken from:** `email` (default), `sub`, `lis.person_sourcedid`, or `custom.<name>` for a custom parameter set in the Moodle tool's custom parameters. It is compared with existing usernames when matching by username, and a new account gets it, with `-2`, `-3` added if it is taken. The field must be one people cannot edit themselves in the LMS, or anyone could take over another account.
+- **Lowercase username:** yes (default)
+- **Pattern to match / Replace with:** an optional regular expression, applied after lowercasing, e.g. `^au(\d{2,7})$` and `$1@au.dk` turns `AU123456` into `123456@au.dk`
+- **Account on match:** `Use the existing account` (default) or `Create a new account`
+- **Applies to:** the kinds of existing account a launch may take over. Default is regular users only, so editor, manager and admin accounts are never taken over. Django staff accounts count as admin.
+
+To name new accounts from the launch without ever using an existing one, set **Account on match** to `Create a new account`.
+
+Only match on a value this LMS controls: a launch can take over any eligible account holding it, including accounts created through another LMS or SSO.
+
+An account is only taken over when exactly one account holds the value, it is not linked to another user of the same LMS, and either its email is verified or it has no password (it was created by SSO, LTI or a migration). Otherwise the launch creates a new account, and if its email is already taken it gets a unique address on the reserved `email-conflict.invalid` domain.
+
 Done. Installation can now be tested with the role as an administrator, lecturer, student or any other role in Moodle.
 
 

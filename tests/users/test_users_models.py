@@ -1,6 +1,7 @@
 import io
 import os
 import uuid
+from types import SimpleNamespace
 from unittest import mock
 
 from allauth.account.models import EmailAddress, EmailConfirmationHMAC
@@ -21,7 +22,13 @@ from rbac.models import RBACGroup, RBACMembership
 from users.adapter import MyAccountAdapter
 from users.admin import UserAdmin
 from users.forms import ChannelForm, SignupForm, UserForm
-from users.models import Channel, Notification, User
+from users.models import (
+    Channel,
+    Notification,
+    User,
+    conflict_email,
+    username_from_identity,
+)
 from users.validators import (
     ASCIIUsernameValidator,
     LEssRestrictiveUsernameValidator,
@@ -513,3 +520,79 @@ class UserAdminTest(TestCase):
         self.assertNotIn("password", fields)
         self.assertNotIn("is_approved", fields)
         self.assertIn("is_manager", fields)
+
+
+class AccountToLinkTest(TestCase):
+    def policy(self, match_by="email", on_match="link", applies_to=("regular",)):
+        return SimpleNamespace(account_match_by=match_by, account_on_match=on_match, account_applies_to=list(applies_to))
+
+    def passwordless(self, username, email, **fields):
+        user = create_account(username=username, email=email, **fields)
+        user.set_unusable_password()
+        user.save()
+        return user
+
+    def link(self, policy, email="ana@example.org", username="ana"):
+        return User.account_to_link(policy, email, username, SocialAccount.objects.all())
+
+    def test_the_only_account_holding_the_email_is_linked_case_insensitively(self):
+        user = self.passwordless("ana.lti", "Ana@Example.org")
+        self.assertEqual(self.link(self.policy()), user)
+
+    def test_two_accounts_holding_the_value_are_not_linked(self):
+        self.passwordless("ana1", "ana@example.org")
+        self.passwordless("ana2", "ANA@example.org")
+        self.assertIsNone(self.link(self.policy()))
+
+    def test_nothing_is_linked_without_a_value_or_when_the_policy_does_not_link(self):
+        self.passwordless("ana", "ana@example.org")
+        self.assertIsNone(self.link(self.policy(), email=""))
+        self.assertIsNone(self.link(self.policy(match_by="none")))
+        self.assertIsNone(self.link(self.policy(on_match="create")))
+
+    def test_only_the_kinds_the_policy_applies_to_are_linked(self):
+        admin = self.passwordless("ana", "ana@example.org", is_superuser=True, is_staff=True)
+        self.assertEqual(admin.account_kind, "superuser")
+        self.assertIsNone(self.link(self.policy(applies_to=("regular", "editor", "manager"))))
+        self.assertEqual(self.link(self.policy(applies_to=("superuser",))), admin)
+
+    def test_account_kind_is_the_most_privileged_flag(self):
+        self.assertEqual(User.objects.create(username="k1", email="k1@example.org", advancedUser=True, is_editor=True).account_kind, "editor")
+        self.assertEqual(User.objects.create(username="k2", email="k2@example.org", is_editor=True, is_manager=True).account_kind, "manager")
+        self.assertEqual(User.objects.create(username="k3", email="k3@example.org", advancedUser=True).account_kind, "advanced")
+        self.assertEqual(User.objects.create(username="k4", email="k4@example.org").account_kind, "regular")
+
+    def test_a_django_staff_account_is_never_linked_as_a_regular_user(self):
+        staff = User.objects.create(username="ana", email="ana@example.org", is_staff=True)
+        self.assertEqual(staff.account_kind, "superuser")
+        self.assertIsNone(self.link(self.policy()))
+
+    def test_an_account_linked_to_another_identity_is_not_linked(self):
+        user = self.passwordless("ana", "ana@example.org")
+        SocialAccount.objects.create(user=user, provider="idp", uid="someone-else")
+        self.assertIsNone(self.link(self.policy()))
+
+    def test_an_account_with_a_password_needs_the_email_verified(self):
+        user = create_account(username="ana", email="ana@example.org", password=PASSWORD)
+        self.assertIsNone(self.link(self.policy()))
+        EmailAddress.objects.create(user=user, email="ana@example.org", verified=False, primary=True)
+        self.assertIsNone(self.link(self.policy()))
+        EmailAddress.objects.filter(user=user).update(verified=True)
+        self.assertEqual(self.link(self.policy()), user)
+
+    def test_matching_by_username_still_needs_a_verified_email_for_an_account_with_a_password(self):
+        user = create_account(username="Ana", email="ana@example.org", password=PASSWORD)
+        self.assertIsNone(self.link(self.policy(match_by="username"), email=""))
+        EmailAddress.objects.create(user=user, email="ana@example.org", verified=True, primary=True)
+        self.assertEqual(self.link(self.policy(match_by="username")), user)
+
+
+class AccountHelpersTest(TestCase):
+    def test_conflict_email_is_unique_on_the_reserved_domain(self):
+        self.assertEqual(conflict_email("Ana Maria"), "ana-maria@email-conflict.invalid")
+        create_account(username="taken", email="ana-maria@email-conflict.invalid")
+        self.assertEqual(conflict_email("Ana Maria"), "ana-maria-2@email-conflict.invalid")
+
+    def test_username_from_identity_keeps_only_what_the_user_url_accepts(self):
+        self.assertEqual(username_from_identity("jane doe/é@uni.dk"), "jane_doe__@uni.dk")
+        self.assertEqual(len(username_from_identity("a" * 200)), 150)
