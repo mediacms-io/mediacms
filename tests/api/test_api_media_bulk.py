@@ -1,3 +1,4 @@
+from django.contrib.postgres.search import SearchQuery
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
@@ -330,6 +331,20 @@ class BulkCategoryAndTagActionsTest(BulkActionsTestCase):
         self.assertEqual(set(self.first.tags.values_list("title", flat=True)), {"bulktag", "bulkothertag"})
         self.assertEqual(self.bulk("remove_tags", tag_titles=["bulktag"]).data["detail"], "Removed 2 media items from 1 tags")
         self.assertEqual(list(self.second.tags.values_list("title", flat=True)), ["bulkothertag"])
+
+    def test_bulk_tag_changes_update_search_and_counts(self):
+        for media in (self.first, self.second):
+            media.state, media.is_reviewed = "public", True
+            media.save()
+        self.bulk("add_tags", tag_titles=["bulktag"])
+        self.tag.refresh_from_db()
+        self.assertEqual(self.tag.media_count, 2)
+        self.assertEqual(Media.objects.filter(search=SearchQuery("bulktag:*", search_type="raw")).count(), 2)
+
+        self.bulk("remove_tags", tag_titles=["bulktag"])
+        self.tag.refresh_from_db()
+        self.assertEqual(self.tag.media_count, 0)
+        self.assertFalse(Media.objects.filter(search=SearchQuery("bulktag:*", search_type="raw")).exists())
 
     def test_tag_membership_lists_tags_shared_by_all_selected_media(self):
         self.first.tags.add(self.tag, self.other_tag)
