@@ -1,5 +1,11 @@
 # Changelog
 
+## [9.10.2](https://github.com/mediacms-io/mediacms/compare/v9.10.1...v9.10.2) (2026-12-17)
+
+### Bug Fixes
+
+* improve and complete Japanese translations ([#1680](https://github.com/mediacms-io/mediacms/issues/1680)) ([31acf85](https://github.com/mediacms-io/mediacms/commit/31acf8565c28e3735f4686afa9124efb0dc94e18))
+
 ## [9.10.1](https://github.com/mediacms-io/mediacms/compare/v9.10.0...v9.10.1) (2026-12-09)
 
 ### Bug Fixes
