@@ -102,18 +102,20 @@ class MediaSerializer(serializers.ModelSerializer):
 class CategoriesInfoMixin(serializers.Serializer):
     categories_info = serializers.SerializerMethodField()
 
+    def _get_accessible_rbac(self):
+        root = self.root
+        if not hasattr(root, "_accessible_rbac"):
+            user = getattr(self.context.get("request"), "user", None)
+            if user and user.is_authenticated:
+                root._accessible_rbac = set(user.get_rbac_categories_as_member().values_list("pk", flat=True))
+            else:
+                root._accessible_rbac = set()
+        return root._accessible_rbac
+
     def get_categories_info(self, obj):
-        request = self.context.get("request")
-        user = getattr(request, "user", None)
-
-        if user and user.is_authenticated:
-            accessible_rbac = set(user.get_rbac_categories_as_member().values_list("pk", flat=True))
-        else:
-            accessible_rbac = set()
-
         ret = []
         for cat in obj.category.all():
-            if cat.is_rbac_category and cat.pk not in accessible_rbac:
+            if cat.is_rbac_category and cat.pk not in self._get_accessible_rbac():
                 continue
             ret.append({"title": cat.title, "uid": cat.uid, "url": cat.get_absolute_url(), "is_lms_course": cat.is_lms_course})
         return ret
