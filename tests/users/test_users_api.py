@@ -1,8 +1,11 @@
+import io
 import uuid
 from unittest import mock
 
 from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
+from PIL import Image
 from rest_framework.test import APIClient
 
 from files.models import Media
@@ -223,6 +226,40 @@ class UserDetailApiTest(TestCase):
         self.assertNotEqual(self.owner.logo.name, "userlogos/user.jpg")
         self.assertTrue(self.owner.logo.name.endswith(".jpg"))
         self.assertEqual((self.owner.logo.width, self.owner.logo.height), (200, 200))
+
+    def test_a_transparent_logo_uploaded_with_a_misleading_name_is_stored_as_png(self):
+        self.client.force_authenticate(self.owner)
+        image = Image.new("RGBA", (400, 400), (0, 0, 0, 0))
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        upload = SimpleUploadedFile("logo.html", buffer.getvalue(), content_type="image/png")
+        response = self.client.post(self.url(self.owner), {"logo": upload}, format="multipart")
+        self.assertEqual(response.status_code, 201)
+        self.owner.refresh_from_db()
+        self.assertTrue(self.owner.logo.name.endswith(".png"))
+        self.assertEqual(Image.open(self.owner.logo.path).format, "PNG")
+
+    def test_an_opaque_logo_uploaded_with_a_misleading_name_is_stored_as_jpeg(self):
+        self.client.force_authenticate(self.owner)
+        buffer = io.BytesIO()
+        Image.new("RGB", (400, 400), (0, 128, 255)).save(buffer, format="PNG")
+        upload = SimpleUploadedFile("logo.html", buffer.getvalue(), content_type="image/png")
+        response = self.client.post(self.url(self.owner), {"logo": upload}, format="multipart")
+        self.assertEqual(response.status_code, 201)
+        self.owner.refresh_from_db()
+        self.assertTrue(self.owner.logo.name.endswith(".jpg"))
+        self.assertEqual(Image.open(self.owner.logo.path).format, "JPEG")
+
+    def test_a_tiff_logo_is_converted_to_a_browser_displayable_format(self):
+        self.client.force_authenticate(self.owner)
+        buffer = io.BytesIO()
+        Image.new("RGB", (400, 400), (0, 128, 255)).save(buffer, format="TIFF")
+        upload = SimpleUploadedFile("logo.tif", buffer.getvalue(), content_type="image/tiff")
+        response = self.client.post(self.url(self.owner), {"logo": upload}, format="multipart")
+        self.assertEqual(response.status_code, 201)
+        self.owner.refresh_from_db()
+        self.assertTrue(self.owner.logo.name.endswith((".jpg", ".png")))
+        self.assertIn(Image.open(self.owner.logo.path).format, ("JPEG", "PNG"))
 
     def test_a_logo_sent_as_a_text_field_is_ignored(self):
         self.client.force_authenticate(self.owner)

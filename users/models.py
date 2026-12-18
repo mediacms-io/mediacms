@@ -6,22 +6,42 @@ from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.functional import cached_property
 from django.utils.html import strip_tags
+from imagekit import ImageSpec
 from imagekit.models import ProcessedImageField
 from imagekit.processors import ResizeToFill
+from imagekit.utils import open_image
 
 import files.helpers as helpers
 from files.models import Category, Media, MediaPermission, Tag
 from rbac.models import RBACGroup
 
 
+class TransparencyAwareImageSpec(ImageSpec):
+    @cached_property
+    def format(self):
+        image = open_image(self.source)
+        if any(b in ("A", "a") for b in image.getbands()) or "transparency" in image.info:
+            return "PNG"
+        return "JPEG"
+
+
+class UserLogoSpec(TransparencyAwareImageSpec):
+    processors = [ResizeToFill(200, 200)]
+    options = {"quality": 75}
+
+
+class ChannelBannerSpec(TransparencyAwareImageSpec):
+    processors = [ResizeToFill(900, 200)]
+    options = {"quality": 85}
+
+
 class User(AbstractUser):
     logo = ProcessedImageField(
         upload_to="userlogos/%Y/%m/%d",
-        processors=[ResizeToFill(200, 200)],
+        spec=UserLogoSpec,
         default="userlogos/user.jpg",
-        format="JPEG",
-        options={"quality": 75},
         blank=True,
     )
     description = models.TextField("About me", blank=True)
@@ -247,10 +267,8 @@ class Channel(models.Model):
     friendly_token = models.CharField(blank=True, max_length=12)
     banner_logo = ProcessedImageField(
         upload_to="userlogos/%Y/%m/%d",
-        processors=[ResizeToFill(900, 200)],
+        spec=ChannelBannerSpec,
         default="userlogos/banner.jpg",
-        format="JPEG",
-        options={"quality": 85},
         blank=True,
     )
 
