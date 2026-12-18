@@ -182,6 +182,7 @@ translation_strings = {
     "SAVE": "儲存",
     "SEARCH": "搜尋",
     "SHARE": "分享",
+    "SHOW LESS": "",
     "SHOW MORE": "顯示更多",
     "SORT BY": "排序方式",
     "SUBMIT": "送出",

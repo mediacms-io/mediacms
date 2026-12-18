@@ -182,6 +182,7 @@ translation_strings = {
     "SAVE": "OPSLAAN",
     "SEARCH": "ZOEKEN",
     "SHARE": "DELEN",
+    "SHOW LESS": "",
     "SHOW MORE": "MEER WEERGEVEN",
     "SORT BY": "SORTEER OP",
     "SUBMIT": "INDIENEN",

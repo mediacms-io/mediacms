@@ -182,6 +182,7 @@ translation_strings = {
     "SAVE": "שמור",
     "SEARCH": "חפש",
     "SHARE": "שתף",
+    "SHOW LESS": "",
     "SHOW MORE": "הצג עוד",
     "SORT BY": "מיין לפי",
     "SUBMIT": "שלח",

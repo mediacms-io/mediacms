@@ -182,6 +182,7 @@ translation_strings = {
     "SAVE": "সংরক্ষণ করুন",
     "SEARCH": "অনুসন্ধান",
     "SHARE": "শেয়ার করুন",
+    "SHOW LESS": "",
     "SHOW MORE": "আরও দেখুন",
     "SORT BY": "সাজান",
     "SUBMIT": "জমা দিন",
