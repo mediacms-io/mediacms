@@ -1,3 +1,12 @@
+import logging
+
+from allauth.account.signals import (
+    email_confirmed,
+    password_changed,
+    password_reset,
+    user_logged_in,
+    user_logged_out,
+)
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.core.mail import EmailMessage
@@ -11,8 +20,11 @@ from imagekit.models import ProcessedImageField
 from imagekit.processors import ResizeToFill
 
 import files.helpers as helpers
+from files.helpers import get_client_ip
 from files.models import Category, Media, MediaPermission, Tag
 from rbac.models import RBACGroup
+
+logger = logging.getLogger(__name__)
 
 
 class User(AbstractUser):
@@ -210,6 +222,14 @@ class User(AbstractUser):
         Returns:
             bool: True if a valid role was applied, False otherwise.
         """
+        old_roles = {
+            'advancedUser': self.advancedUser,
+            'is_editor': self.is_editor,
+            'is_manager': self.is_manager,
+            'is_superuser': self.is_superuser,
+            'is_staff': self.is_staff,
+        }
+
         update_fields = []
 
         if role_mapping == 'advancedUser':
@@ -235,6 +255,20 @@ class User(AbstractUser):
 
         if update_fields:
             self.save(update_fields=update_fields)
+            new_roles = {
+                'advancedUser': self.advancedUser,
+                'is_editor': self.is_editor,
+                'is_manager': self.is_manager,
+                'is_superuser': self.is_superuser,
+                'is_staff': self.is_staff,
+            }
+            logger.info(
+                "User role changed - user_id=%s, role_mapping=%s, old_roles=%s, new_roles=%s",
+                self.id,
+                role_mapping,
+                old_roles,
+                new_roles,
+            )
         return True
 
 
@@ -281,10 +315,45 @@ class Channel(models.Model):
         return self.get_absolute_url(edit=True)
 
 
+@receiver(post_save, sender=Channel)
+def channel_save(sender, instance, created, **kwargs):
+    if created:
+        logger.info(
+            "Channel created - channel_id=%s, friendly_token=%s, title=%s, user_id=%s",
+            instance.id,
+            instance.friendly_token,
+            instance.title,
+            instance.user.id if instance.user else None,
+        )
+    else:
+        logger.debug(
+            "Channel updated - channel_id=%s, friendly_token=%s, title=%s, user_id=%s",
+            instance.id,
+            instance.friendly_token,
+            instance.title,
+            instance.user.id if instance.user else None,
+        )
+
+
+@receiver(post_delete, sender=Channel)
+def channel_delete(sender, instance, **kwargs):
+    logger.info(
+        "Channel deleted - channel_id=%s, friendly_token=%s, title=%s, user_id=%s",
+        instance.id,
+        instance.friendly_token,
+        instance.title,
+        instance.user.id if instance.user else None,
+    )
+
+
 @receiver(post_save, sender=User)
 def post_user_create(sender, instance, created, **kwargs):
     # create a Channel object upon user creation, name it default
     if created:
+        logger.info(
+            "User registered - user_id=%s",
+            instance.id,
+        )
         new = Channel.objects.create(title="default", user=instance)
         new.save()
         # _skip_admin_notification is set per instance by bulk importers, so importing
@@ -300,6 +369,54 @@ Visit user profile page at %s
             )
             email = EmailMessage(title, msg, settings.DEFAULT_FROM_EMAIL, settings.ADMIN_EMAIL_LIST)
             email.send(fail_silently=True)
+
+
+@receiver(user_logged_in, weak=False)
+def log_user_login(sender, request, user, **kwargs):
+    client_ip = get_client_ip(request) if request else None
+    logger.info(
+        "Login successful (django-allauth) - user_id=%s, ip=%s",
+        user.id,
+        client_ip,
+    )
+
+
+@receiver(user_logged_out, weak=False)
+def log_user_logout(sender, request, user, **kwargs):
+    if user:
+        logger.info(
+            "Logout (django-allauth) - user_id=%s",
+            user.id,
+        )
+
+
+@receiver(password_reset, weak=False)
+def log_password_reset(sender, request, user, **kwargs):
+    client_ip = get_client_ip(request) if request else None
+    logger.info(
+        "Password reset requested - user_id=%s, ip=%s",
+        user.id if user else None,
+        client_ip,
+    )
+
+
+@receiver(email_confirmed, weak=False)
+def log_email_confirmed(sender, request, email_address, **kwargs):
+    user = email_address.user if email_address else None
+    logger.info(
+        "Email confirmed - user_id=%s",
+        user.id if user else None,
+    )
+
+
+@receiver(password_changed, weak=False)
+def log_password_changed(sender, request, user, **kwargs):
+    client_ip = get_client_ip(request) if request else None
+    logger.info(
+        "Password changed - user_id=%s, ip=%s",
+        user.id if user else None,
+        client_ip,
+    )
 
 
 NOTIFICATION_METHODS = (("email", "Email"),)
@@ -328,7 +445,6 @@ def delete_content(sender, instance, **kwargs):
     """Delete user related content
     Upon user deletion
     """
-
     Media.objects.filter(user=instance).delete()
     Tag.objects.filter(user=instance).delete()
     Category.objects.filter(user=instance).delete()
