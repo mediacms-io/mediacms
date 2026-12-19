@@ -60,8 +60,8 @@ class MediaSaveTests(TestCase):
 
     def test_blank_title_is_derived_from_the_file_name(self):
         media = create_media(self.user)
-        self.assertTrue(media.title.endswith(IMAGE))
-        self.assertIn(media.uid.hex, media.title)
+        stem, _ext = os.path.splitext(IMAGE)
+        self.assertEqual(media.title, f"{media.uid.hex}.{stem}")
 
     def test_html_is_stripped_from_title_and_description(self):
         media = create_media(self.user, title="<b>Bold</b> <a href='x'>title</a>", description="<p>Hello <script>alert(1)</script>world</p>")

@@ -92,6 +92,12 @@ class FileTypeTests(TempDirMixin, SimpleTestCase):
         self.assertEqual(helpers.get_file_name("a/b/c/video.mp4"), "video.mp4")
         self.assertEqual(helpers.get_file_name("video.mp4"), "video.mp4")
 
+    def test_title_from_filename_omits_the_extension(self):
+        self.assertEqual(helpers.title_from_filename("a/b/c/my vacation.mp4"), "my vacation")
+        self.assertEqual(helpers.title_from_filename("my.vacation.video.mp4"), "my.vacation.video")
+        self.assertEqual(helpers.title_from_filename("video"), "video")
+        self.assertEqual(helpers.title_from_filename(".mp4"), ".mp4")
+
 
 class FileRemovalTests(TempDirMixin, SimpleTestCase):
     def test_rm_file_removes_an_existing_file(self):
