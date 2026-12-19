@@ -105,6 +105,9 @@ GENERATE_SITEMAP = False
 # Whether to include media count numbers on categories and tags listing pages
 INCLUDE_LISTING_NUMBERS = True
 
+# Whether tag and category search result pages (/search?t=, /search?c=) use the grid layout
+TAG_CATEGORY_SEARCH_GRID = False
+
 USE_I18N = True
 USE_L10N = True
 USE_TZ = True

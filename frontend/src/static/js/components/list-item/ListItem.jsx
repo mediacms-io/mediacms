@@ -73,7 +73,8 @@ export function listItemProps(props, item, index) {
     !isUserItem &&
     ('playlist' === item.media_type || (void 0 !== item.url && -1 < item.url.indexOf('playlists'))); // TODO: Improve this.
   const isMediaItem = !isArchiveItem && !isUserItem && !isPlaylistItem;
-  const isSearchItem = 'search-results' === PageStore.get('current-page'); // TODO: Improve this.
+  const isSearchItem =
+    'search-results' === PageStore.get('current-page') && false !== props.horizontalItemsOrientation; // TODO: Improve this.
 
   const url = {
     view: itemPageLink(props, item),

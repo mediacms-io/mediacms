@@ -148,7 +148,7 @@ export function buildMediaCMSGlobal(overrides: AnyObject = {}): AnyObject {
                 shareOptions: ['embed', 'email'],
             },
             mediaItem: { hideDate: false, hideViews: false, hideAuthor: false },
-            listings: { includeNumbers: false },
+            listings: { includeNumbers: false, tagCategorySearchGrid: false },
             playlists: { mediaTypes: ['audio', 'video'] },
         },
         pages: {

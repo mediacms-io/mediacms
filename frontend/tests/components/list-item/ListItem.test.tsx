@@ -126,6 +126,13 @@ describe('components/list-item', () => {
             expect(args.meta_description).toBeUndefined();
         });
 
+        test('Keeps the description as meta description for search results in the grid layout', () => {
+            initPage('search-results');
+            const args = listItemProps({ horizontalItemsOrientation: false }, mediaItem, 0);
+            expect(args.description).toBeUndefined();
+            expect(args.meta_description).toBe('Bold text');
+        });
+
         test('Applies hide flags and falls back to user field for author', () => {
             const args = listItemProps(
                 { hideAllMeta: true, hideDate: true, hideViews: true, hideAuthor: true },

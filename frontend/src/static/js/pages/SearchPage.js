@@ -10,6 +10,14 @@ import { SearchResultsFilters } from '../components/search-filters/SearchResults
 import { Page } from './_Page';
 import { translateString, inEmbeddedApp } from '../utils/helpers/';
 
+export function searchResultsLayout(searchTags, searchCategories) {
+  const useGrid = !!(window.MediaCMS.features.listings.tagCategorySearchGrid && (searchTags || searchCategories));
+  return {
+    className: useGrid ? 'search-results-wrap items-list-ver' : 'search-results-wrap items-list-hor',
+    horizontalItemsOrientation: !useGrid,
+  };
+}
+
 export class SearchPage extends Page {
   constructor(props) {
     super(props, 'search-results');
@@ -221,11 +229,12 @@ export class SearchPage extends Page {
   }
 
   pageContent() {
+    const layout = searchResultsLayout(this.state.searchTags, this.state.searchCategories);
     const advancedFilters = PageStore.get('config-options').pages.search.advancedFilters;
 
     return (
       <MediaListWrapper
-        className="search-results-wrap items-list-hor"
+        className={layout.className}
         title={null === this.state.resultsTitle ? null : this.state.resultsTitle}
       >
         {advancedFilters || this.state.categoryEditUrl ? (
@@ -256,7 +265,7 @@ export class SearchPage extends Page {
           <LazyLoadItemListAsync
             key={this.state.requestUrl}
             singleLinkContent={false}
-            horizontalItemsOrientation={true}
+            horizontalItemsOrientation={layout.horizontalItemsOrientation}
             itemsCountCallback={this.getCountFunc}
             requestUrl={this.state.requestUrl}
             preferSummary={true}
