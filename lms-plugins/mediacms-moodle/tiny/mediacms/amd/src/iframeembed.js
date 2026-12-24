@@ -15,8 +15,6 @@ export default class IframeEmbed {
     isUpdating = false;
     selectedIframe = null;
     debounceTimer = null;
-    iframeLibraryUrl =
-        'https://temp.web357.com/mediacms/deic-mediacms-embed-videos.html';
 
     constructor(editor) {
         this.editor = editor;
@@ -46,6 +44,11 @@ export default class IframeEmbed {
     parseVideoUrl(url) {
         try {
             const urlObj = new URL(url);
+            // a javascript: or data: URL would run in the editor once used as an iframe src or link
+            if (urlObj.protocol !== 'http:' && urlObj.protocol !== 'https:') {
+                return null;
+            }
+            url = urlObj.href;
             const baseUrl = `${urlObj.protocol}//${urlObj.host}`;
 
             if (urlObj.pathname === '/view' && urlObj.searchParams.has('m')) {
@@ -427,18 +430,9 @@ export default class IframeEmbed {
         }
 
         if (values.textLinkOnly) {
-            const viewUrl = this.buildTextLinkUrl(parsed, values);
-
-            const escapeHtml = (str) => {
-                const div = document.createElement('div');
-                div.textContent = str;
-                return div.innerHTML;
-            };
-
-            const linkText = escapeHtml(viewUrl);
-            const hrefUrl = viewUrl.replace(/"/g, '&quot;');
-
-            return `<p><a href="${hrefUrl}" target="_blank" data-mediacms-textlink="true">${linkText}</a></p>`;
+            const paragraph = document.createElement('p');
+            paragraph.appendChild(this.createTextLink(this.buildTextLinkUrl(parsed, values)));
+            return paragraph.outerHTML;
         }
 
         const embedUrl = this.buildEmbedUrl(parsed, values);
@@ -491,38 +485,35 @@ export default class IframeEmbed {
         }
 
         if (values.textLinkOnly) {
-            const viewUrl = this.buildTextLinkUrl(parsed, values);
-
-            const escapeHtml = (str) => {
-                const div = document.createElement('div');
-                div.textContent = str;
-                return div.innerHTML;
-            };
-
-            const linkText = escapeHtml(viewUrl);
-            const hrefUrl = viewUrl.replace(/"/g, '&quot;');
-
-            previewContainer.innerHTML = `
-                <div class="alert alert-info">
-                    <strong>Text link preview:</strong><br>
-                    <a href="${hrefUrl}" target="_blank" data-mediacms-textlink="true">${linkText}</a>
-                </div>
-            `;
+            const alert = document.createElement('div');
+            alert.className = 'alert alert-info';
+            const label = document.createElement('strong');
+            label.textContent = 'Text link preview:';
+            alert.append(label, document.createElement('br'), this.createTextLink(this.buildTextLinkUrl(parsed, values)));
+            previewContainer.replaceChildren(alert);
         } else {
             const previewWidth = Math.min(values.width || 560, 400);
             const previewHeight = Math.round(previewWidth * (values.height || 315) / (values.width || 560));
 
-            previewContainer.innerHTML = `
-                <iframe
-                    src="${embedUrl}"
-                    width="${previewWidth}"
-                    height="${previewHeight}"
-                    style="display:block;border:0;"
-                    frameborder="0"
-                    allowfullscreen>
-                </iframe>
-            `;
+            const iframe = document.createElement('iframe');
+            iframe.src = embedUrl;
+            iframe.width = previewWidth;
+            iframe.height = previewHeight;
+            iframe.style.display = 'block';
+            iframe.style.border = '0';
+            iframe.setAttribute('frameborder', '0');
+            iframe.setAttribute('allowfullscreen', '');
+            previewContainer.replaceChildren(iframe);
         }
+    }
+
+    createTextLink(url) {
+        const link = document.createElement('a');
+        link.href = url;
+        link.target = '_blank';
+        link.dataset.mediacmsTextlink = 'true';
+        link.textContent = url;
+        return link;
     }
 
     handleInputChange(root, updateUrlField = false) {
@@ -759,15 +750,6 @@ export default class IframeEmbed {
                         // eslint-disable-next-line no-unused-vars
                     }
 
-                    if (!baseUrl) {
-                        try {
-                            const urlObj = new URL(this.iframeLibraryUrl);
-                            baseUrl = `${urlObj.protocol}//${urlObj.host}`;
-                        } catch (err) {
-                            // eslint-disable-next-line no-unused-vars
-                        }
-                    }
-
                     baseUrl = baseUrl.replace(/\/$/, '');
                     uploadUrl = baseUrl ? `${baseUrl}/upload` : '';
                 }
@@ -897,8 +879,6 @@ export default class IframeEmbed {
         const ltiConfig = getLti(this.editor);
         if (ltiConfig?.contentItemUrl) {
             this.loadIframeLibraryViaLti(root);
-        } else {
-            this.loadIframeLibraryStatic(root);
         }
     }
 
@@ -943,49 +923,6 @@ export default class IframeEmbed {
         iframeEl.src = ltiConfig.contentItemUrl;
     }
 
-    loadIframeLibraryStatic(root) {
-        const form = root.querySelector(Selectors.IFRAME.elements.form);
-        const pane = form.querySelector(
-            Selectors.IFRAME.elements.paneIframeLibrary,
-        );
-
-        if (!pane) {
-            return;
-        }
-
-        const placeholderEl = pane.querySelector(
-            Selectors.IFRAME.elements.iframeLibraryPlaceholder,
-        );
-        const loadingEl = pane.querySelector(
-            Selectors.IFRAME.elements.iframeLibraryLoading,
-        );
-        const iframeEl = pane.querySelector(
-            Selectors.IFRAME.elements.iframeLibraryFrame,
-        );
-
-        if (!iframeEl) {
-            return;
-        }
-
-        if (placeholderEl) {
-            placeholderEl.classList.add('d-none');
-        }
-        if (loadingEl) {
-            loadingEl.classList.remove('d-none');
-        }
-        iframeEl.classList.add('d-none');
-
-        const loadHandler = () => {
-            if (iframeEl.src === this.iframeLibraryUrl) {
-                this.handleIframeLibraryLoad(root);
-                iframeEl.removeEventListener('load', loadHandler);
-            }
-        };
-        iframeEl.addEventListener('load', loadHandler);
-
-        iframeEl.src = this.iframeLibraryUrl;
-    }
-
     handleIframeLibraryLoad(root) {
         const form = root.querySelector(Selectors.IFRAME.elements.form);
         const pane = form.querySelector(
@@ -1019,8 +956,10 @@ export default class IframeEmbed {
 
     handleIframeLibraryMessage(root, event) {
         const data = event.data;
+        const libraryFrame = root.querySelector(Selectors.IFRAME.elements.iframeLibraryFrame);
 
-        if (!data) {
+        // any window can post here, so only the MediaCMS page in our own library frame is listened to
+        if (!data || !libraryFrame || event.source !== libraryFrame.contentWindow) {
             return;
         }
 
