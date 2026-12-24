@@ -91,6 +91,12 @@ You can run MediaCMS on a Simafri managed VPS with the official Docker Compose s
 
 [![Self-host on Simafri](https://www.simafri.com/assets/img/self-host-on-simafri.svg)](https://www.simafri.com/en/guides/self-host-mediacms/)
 
+**Appdonia**
+
+You can deploy MediaCMS on your own server with Appdonia in one click: the official image with PostgreSQL and Redis, on your domain with HTTPS, and the admin login on the install's page.
+
+[![Deploy on Appdonia](https://appdonia.com/images/badges/deploy-on-appdonia.svg)](https://appdonia.com/self-host/mediacms)
+
 ## Hardware considerations
 
 For a small to medium installation, with a few hours of video uploaded daily, and a few hundreds of active daily users viewing content, 4GB Ram / 2-4 CPUs as minimum is ok. For a larger installation with many hours of video uploaded daily, consider adding more CPUs and more Ram.
