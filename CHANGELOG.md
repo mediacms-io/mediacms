@@ -1,5 +1,11 @@
 # Changelog
 
+## [9.10.3](https://github.com/mediacms-io/mediacms/compare/v9.10.2...v9.10.3) (2026-12-24)
+
+### Bug Fixes
+
+* harden URL handling in the Moodle embed dialog ([#1683](https://github.com/mediacms-io/mediacms/issues/1683)) ([cd323c0](https://github.com/mediacms-io/mediacms/commit/cd323c0be978eb1ff5dc64d5b6942f5630f7f061))
+
 ## [9.10.2](https://github.com/mediacms-io/mediacms/compare/v9.10.1...v9.10.2) (2026-12-17)
 
 ### Bug Fixes
