@@ -348,3 +348,61 @@ class MediaSearchCJKTest(TestCase):
         self.assertEqual(self.found(q="京都 festival"), ["京都 festival"])
         self.assertNotIn("東京都庁", self.found(q="京都 festival"))
         self.assertNotIn("Zebra ancient", self.found(q="京都 festival"))
+
+
+class MediaSearchEmptyTokenTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = create_account()
+        titles = [
+            "Artist - Song",
+            "React / TypeScript",
+            "京都 - 観光",
+            "having fun",
+            "don quixote",
+            "toy story",
+            "hey jude",
+            "京都 festival",
+            "東京都庁",
+            "Zebra ancient",
+        ]
+        for title in titles:
+            create_media(cls.owner, title=title, state="public")
+        for media in Media.objects.all():
+            media.update_search_vector()
+
+    def found(self, url=SEARCH_URL, **params):
+        response = APIClient().get(url, params)
+        self.assertEqual(response.status_code, 200)
+        return sorted(item["title"] for item in response.data["results"])
+
+    def test_standalone_punctuation_between_words_is_ignored(self):
+        self.assertEqual(self.found(q="Artist - Song"), ["Artist - Song"])
+        self.assertEqual(self.found(q="React / TypeScript"), ["React / TypeScript"])
+        self.assertEqual(self.found(q="京都 - 観光"), ["京都 - 観光"])
+
+    def test_postgres_stop_words_missing_from_stop_words_are_ignored(self):
+        self.assertEqual(self.found(q="having fun"), ["having fun"])
+        self.assertEqual(self.found(q="don quixote"), ["don quixote"])
+
+    def test_tokens_turned_into_stop_words_by_rstrip_are_ignored(self):
+        self.assertEqual(self.found(q="toy story"), ["toy story"])
+        self.assertEqual(self.found(q="hey jude"), ["hey jude"])
+
+    def test_mixed_cjk_query_ignores_empty_non_cjk_tokens(self):
+        expected = sorted(["京都 - 観光", "京都 festival", "東京都庁"])
+        self.assertEqual(self.found(q="京都 having"), expected)
+        self.assertEqual(self.found(q="- 京都"), expected)
+        self.assertEqual(self.found(q="京都 -"), expected)
+
+    def test_query_with_only_empty_tokens_matches_nothing(self):
+        for query in ("-", "/", "having", "don", "toy", "having -"):
+            self.assertEqual(self.found(q=query), [], query)
+
+    def test_stop_words_only_query_still_returns_all_listable_media(self):
+        self.assertEqual(len(self.found(q="the")), 10)
+
+    def test_media_list_search_ignores_empty_tokens(self):
+        self.assertEqual(self.found(MEDIA_LIST_URL, q="Artist - Song"), ["Artist - Song"])
+        self.assertEqual(self.found(MEDIA_LIST_URL, q="toy story"), ["toy story"])
+        self.assertEqual(self.found(MEDIA_LIST_URL, q="having"), [])

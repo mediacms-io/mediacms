@@ -17,7 +17,8 @@ from functools import lru_cache
 import filetype
 from django.conf import settings
 from django.contrib.postgres.search import SearchQuery
-from django.db.models import Q
+from django.db.models import Func, IntegerField, Q, Value
+from django.db.models.lookups import Exact
 from django.utils.safestring import mark_safe
 
 CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
@@ -897,11 +898,20 @@ def prepare_media_search_filter(raw_query):
         return None
 
     combined = None
+    latin_query = None
     for part in q_parts:
-        part_filter = Q(search=SearchQuery(part + ":*", search_type="raw"))
         if contains_cjk(part):
-            part_filter |= Q(title__icontains=part) | Q(description__icontains=part)
-        combined = part_filter if combined is None else combined & part_filter
+            part_filter = Q(search=SearchQuery(part + ":*", search_type="raw")) | Q(title__icontains=part) | Q(description__icontains=part)
+            combined = part_filter if combined is None else combined & part_filter
+        else:
+            search_query = SearchQuery(part + ":*", search_type="raw")
+            latin_query = search_query if latin_query is None else latin_query & search_query
+
+    if latin_query is not None:
+        latin_filter = Q(search=latin_query)
+        if combined is not None:
+            latin_filter |= Q(Exact(Func(latin_query, function="numnode", output_field=IntegerField()), Value(0)))
+        combined = latin_filter if combined is None else combined & latin_filter
     return combined
 
 
