@@ -296,3 +296,113 @@ class MediaSearchEdgeCasesTest(TestCase):
         self.assertTrue(item["api_url"].endswith(f"/api/v1/media/{self.foreign.friendly_token}"))
         self.assertEqual(item["categories_info"], [])
         self.assertNotIn("state", item)
+
+
+class MediaSearchCJKTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = create_account()
+        cls.infix = create_media(cls.owner, title="東京都庁", state="public")
+        cls.prefix = create_media(cls.owner, title="京都観光", state="public")
+        cls.latin = create_media(cls.owner, title="Zebra ancient", state="public")
+        cls.desc = create_media(cls.owner, title="Plain latin title", description="案内は東京都庁です", state="public")
+        cls.mixed = create_media(cls.owner, title="京都 festival", state="public")
+        cls.tagged = create_media(cls.owner, title="Plain tagged title", state="public")
+        cls.tagged.tags.add(Tag.objects.create(title="京都旅行", user=cls.owner))
+        cls.categorized = create_media(cls.owner, title="Plain categorized title", state="public")
+        cls.categorized.category.add(Category.objects.create(title="京都グルメ", user=cls.owner))
+        for media in (cls.infix, cls.prefix, cls.latin, cls.desc, cls.mixed, cls.tagged, cls.categorized):
+            media.update_search_vector()
+
+    def search(self, **params):
+        client = APIClient()
+        response = client.get(SEARCH_URL, params)
+        self.assertEqual(response.status_code, 200)
+        return response
+
+    def found(self, **params):
+        return [item["title"] for item in self.search(**params).data["results"]]
+
+    def test_cjk_infix_match_in_title(self):
+        self.assertIn("東京都庁", self.found(q="京都"))
+
+    def test_cjk_prefix_match_in_title(self):
+        self.assertIn("京都観光", self.found(q="京都"))
+
+    def test_cjk_infix_match_in_description(self):
+        self.assertIn("Plain latin title", self.found(q="東京都庁"))
+
+    def test_cjk_query_still_matches_tags_and_categories(self):
+        found = self.found(q="京都")
+        self.assertIn("Plain tagged title", found)
+        self.assertIn("Plain categorized title", found)
+
+    def test_latin_prefix_matching_is_unchanged(self):
+        self.assertIn("Zebra ancient", self.found(q="ancie"))
+
+    def test_multi_word_latin_and_still_requires_all_words(self):
+        self.assertEqual(self.found(q="zebra ancient"), ["Zebra ancient"])
+        self.assertEqual(self.found(q="zebra festival"), [])
+
+    def test_mixed_cjk_and_latin_query_ands_tokens(self):
+        self.assertEqual(self.found(q="京都 festival"), ["京都 festival"])
+        self.assertNotIn("東京都庁", self.found(q="京都 festival"))
+        self.assertNotIn("Zebra ancient", self.found(q="京都 festival"))
+
+
+class MediaSearchEmptyTokenTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = create_account()
+        titles = [
+            "Artist - Song",
+            "React / TypeScript",
+            "京都 - 観光",
+            "having fun",
+            "don quixote",
+            "toy story",
+            "hey jude",
+            "京都 festival",
+            "東京都庁",
+            "Zebra ancient",
+        ]
+        for title in titles:
+            create_media(cls.owner, title=title, state="public")
+        for media in Media.objects.all():
+            media.update_search_vector()
+
+    def found(self, url=SEARCH_URL, **params):
+        response = APIClient().get(url, params)
+        self.assertEqual(response.status_code, 200)
+        return sorted(item["title"] for item in response.data["results"])
+
+    def test_standalone_punctuation_between_words_is_ignored(self):
+        self.assertEqual(self.found(q="Artist - Song"), ["Artist - Song"])
+        self.assertEqual(self.found(q="React / TypeScript"), ["React / TypeScript"])
+        self.assertEqual(self.found(q="京都 - 観光"), ["京都 - 観光"])
+
+    def test_postgres_stop_words_missing_from_stop_words_are_ignored(self):
+        self.assertEqual(self.found(q="having fun"), ["having fun"])
+        self.assertEqual(self.found(q="don quixote"), ["don quixote"])
+
+    def test_tokens_turned_into_stop_words_by_rstrip_are_ignored(self):
+        self.assertEqual(self.found(q="toy story"), ["toy story"])
+        self.assertEqual(self.found(q="hey jude"), ["hey jude"])
+
+    def test_mixed_cjk_query_ignores_empty_non_cjk_tokens(self):
+        expected = sorted(["京都 - 観光", "京都 festival", "東京都庁"])
+        self.assertEqual(self.found(q="京都 having"), expected)
+        self.assertEqual(self.found(q="- 京都"), expected)
+        self.assertEqual(self.found(q="京都 -"), expected)
+
+    def test_query_with_only_empty_tokens_matches_nothing(self):
+        for query in ("-", "/", "having", "don", "toy", "having -"):
+            self.assertEqual(self.found(q=query), [], query)
+
+    def test_stop_words_only_query_still_returns_all_listable_media(self):
+        self.assertEqual(len(self.found(q="the")), 10)
+
+    def test_media_list_search_ignores_empty_tokens(self):
+        self.assertEqual(self.found(MEDIA_LIST_URL, q="Artist - Song"), ["Artist - Song"])
+        self.assertEqual(self.found(MEDIA_LIST_URL, q="toy story"), ["toy story"])
+        self.assertEqual(self.found(MEDIA_LIST_URL, q="having"), [])
