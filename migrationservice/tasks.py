@@ -1,7 +1,6 @@
 import hashlib
 import logging
 import os
-import re
 import shutil
 import tempfile
 import time
@@ -19,6 +18,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from actions.models import MediaAction
 from files import helpers
 from files.models import (
     Category,
@@ -35,7 +35,7 @@ from files.models import (
 from files.models.utils import PREVIEW_PROFILE_NAME, generate_uid
 from lti.models import LTIPlatform, LTIResourceLink
 from rbac.models import RBACGroup, RBACMembership
-from users.models import User
+from users.models import User, conflict_email, unique_username
 
 from .compose import (
     MAX_STREAMS,
@@ -104,21 +104,6 @@ def record(service, object_type, source_id, status, log="", target=None):
     return row
 
 
-def unique_username(candidate):
-    """A username not already taken, suffixed with a counter if needed"""
-    if not User.objects.filter(username__iexact=candidate).exists():
-        return candidate
-    index = 2
-    while True:
-        suffixed = f"{candidate[:145]}-{index}"
-        if not User.objects.filter(username__iexact=suffixed).exists():
-            return suffixed
-        index += 1
-
-
-CONFLICT_EMAIL_DOMAIN = "email-conflict.invalid"
-
-
 def claimed_by_another(service, user, source_id):
     return (
         MigrationRecord.objects.filter(
@@ -132,44 +117,58 @@ def claimed_by_another(service, user, source_id):
     )
 
 
-def conflict_email(username):
-    """A unique address on a reserved domain, for an account whose real email is taken"""
-    local = re.sub(r"[^a-z0-9._-]+", "-", username.lower()).strip("-.") or "user"
-    candidate = f"{local}@{CONFLICT_EMAIL_DOMAIN}"
-    index = 2
-    while User.objects.filter(email__iexact=candidate).exists():
-        candidate = f"{local}-{index}@{CONFLICT_EMAIL_DOMAIN}"
-        index += 1
-    return candidate
-
-
 def claim_key(email):
     return int.from_bytes(hashlib.blake2b(email.lower().encode("utf-8"), digest_size=8).digest(), "big", signed=True)
 
 
 @contextmanager
-def claiming(email):
-    """Serialise the imports of source users sharing an email until one has claimed it.
+def claiming(email, username=""):
+    """Serialise the imports of source users sharing an email or a username until one has claimed it.
 
     Parallel workers would otherwise both find the account unclaimed, since the claim is
-    the record written at the end. The lock is a transaction scoped advisory lock, so it
-    is released by the commit, or by a rollback if the import fails.
+    the record written at the end. The locks are transaction scoped advisory locks, so they
+    are released by the commit, or by a rollback if the import fails.
     """
     with transaction.atomic():
-        if email:
-            with connection.cursor() as cursor:
-                cursor.execute("SELECT pg_advisory_xact_lock(%s)", [claim_key(email)])
+        with connection.cursor() as cursor:
+            # always email first, then username, so two imports never wait on each other in a circle
+            for key in (email, f"username:{username}" if username else ""):
+                if key:
+                    cursor.execute("SELECT pg_advisory_xact_lock(%s)", [claim_key(key)])
         yield
 
 
-def link_or_create_user(service, source_id, username, email, name):
+STAFF_ROLES = ("editor", "manager", "admin")
+
+
+def is_staff_account(user):
+    return user.is_superuser or user.is_staff or user.is_manager or user.is_editor
+
+
+def the_only_user(**lookup):
+    """The one account matching, or None when none or several do: several leave no way to tell which one is the person"""
+    try:
+        return User.objects.get(**lookup)
+    except (User.DoesNotExist, User.MultipleObjectsReturned):
+        return None
+
+
+def link_or_create_user(service, source_id, username, email, name, staff=False):
     """The MediaCMS account for one source user, and whether it was created.
 
-    A source user already migrated keeps its account. Otherwise an email links to the
-    account holding it, unless another source user of the same system got there first:
+    A source user already migrated keeps its account. Otherwise an email links to the one
+    account holding it (when several do, none is picked), unless another source user of the same system got there first:
     sources let several accounts share an email, so the later one gets an account of its
     own with an address on a reserved domain, for an administrator to correct. A username
     only links to an account with no email of its own.
+
+    With merge_users_sharing_email those sharers land on the same account instead, as one
+    person's accounts (an LMS account next to their own) would. A staff account is still
+    kept apart when either side carries a staff role.
+
+    With match_users_by_username the username links instead and the email never does, so
+    people who share an email keep apart. A staff account is not linked, and a new account
+    whose email is already taken gets an address on the reserved domain.
     """
     migrated = MigrationRecord.already_migrated(service.source_system, "user", str(source_id))
     if migrated is not None:
@@ -177,14 +176,26 @@ def link_or_create_user(service, source_id, username, email, name):
 
     user = None
     taken_by = None
-    if email:
-        user = User.objects.filter(email__iexact=email).first()
-        if user is not None and claimed_by_another(service, user, source_id):
-            user, taken_by = None, user
-    if user is None:
-        candidate = User.objects.filter(username__iexact=username).first()
-        if candidate is not None and not candidate.email and not claimed_by_another(service, candidate, source_id):
+    if service.get_options().get("match_users_by_username"):
+        candidate = the_only_user(username__iexact=username)
+        if candidate is not None and not is_staff_account(candidate) and not claimed_by_another(service, candidate, source_id):
             user = candidate
+        elif email:
+            taken_by = User.objects.filter(email__iexact=email).first()
+    else:
+        if email:
+            user = the_only_user(email__iexact=email)
+            if user is None:
+                taken_by = User.objects.filter(email__iexact=email).first()
+            elif claimed_by_another(service, user, source_id):
+                if service.get_options().get("merge_users_sharing_email") and not (staff or is_staff_account(user)):
+                    service.append_log(f"user {source_id}: shares {email} with another source user, linked to {user.username}")
+                else:
+                    user, taken_by = None, user
+        if user is None:
+            candidate = the_only_user(username__iexact=username)
+            if candidate is not None and not candidate.email and not claimed_by_another(service, candidate, source_id):
+                user = candidate
     if user is not None:
         return user, False
 
@@ -203,15 +214,14 @@ def import_user(service, provider, source_id):
     payload = provider.fetch_user(source_id)
 
     email = (payload.get("email") or "").strip()
-    username = sanitize_username(payload.get("id") or source_id)
-    with claiming(email):
-        user, created = link_or_create_user(service, source_id, username, email, payload.get("fullName") or payload.get("screenName") or username)
+    username = sanitize_username(payload.get("id") or source_id, options.get("match_users_by_username"))
+    role = mediacms_role(payload.get("roleId"), payload.get("roleName"), options.get("role_map"))
+    with claiming(email, username):
+        user, created = link_or_create_user(service, source_id, username, email, payload.get("fullName") or payload.get("screenName") or username, staff=role in STAFF_ROLES)
 
-        if created:
-            role = mediacms_role(payload.get("roleId"), payload.get("roleName"), options.get("role_map"))
-            if role:
-                # only for a mapped role: set_role_from_mapping resets everything on an unknown value
-                user.set_role_from_mapping(role)
+        if created and role:
+            # only for a mapped role: set_role_from_mapping resets everything on an unknown value
+            user.set_role_from_mapping(role)
 
         action = "created" if created else "linked to existing user"
         record(service, "user", source_id, "success", f"{action} {user.username}", target=user)
@@ -473,10 +483,10 @@ def import_panopto_user(service, provider, source_id):
     sources are, with its system role on creation."""
     payload = provider.fetch_user(source_id)
     email = (payload.get("email") or "").strip()
-    username = sanitize_username(payload.get("username") or payload.get("id") or source_id)
-    with claiming(email):
-        user, created = link_or_create_user(service, source_id, username, email, payload.get("fullName") or username)
-        role = mediacms_role("", payload.get("roleName"), service.get_options().get("role_map") or [])
+    username = sanitize_username(payload.get("username") or payload.get("id") or source_id, service.get_options().get("match_users_by_username"))
+    role = mediacms_role("", payload.get("roleName"), service.get_options().get("role_map") or [])
+    with claiming(email, username):
+        user, created = link_or_create_user(service, source_id, username, email, payload.get("fullName") or username, staff=role in STAFF_ROLES)
         if created and role:
             user.set_role_from_mapping(role)
 
@@ -1238,6 +1248,12 @@ def apply_entry_metadata(service, provider, media, data):
 
     if options.get("preserve_views", True):
         media.views = entry.get("plays") or entry.get("views") or 0
+
+    if options.get("migrate_last_played") and entry.get("lastPlayedAt"):
+        last_played = datetime.fromtimestamp(int(entry["lastPlayedAt"]), tz=dt_timezone.utc)
+        action = MediaAction.objects.create(media=media, action="watch", extra_info="Last played on Kaltura")
+        # action_date is auto_now_add, so the source date can only be set after the insert
+        MediaAction.objects.filter(pk=action.pk).update(action_date=last_played)
 
     if entry.get("createdAt"):
         media.add_date = datetime.fromtimestamp(int(entry["createdAt"]), tz=dt_timezone.utc)

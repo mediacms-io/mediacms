@@ -1,3 +1,5 @@
+import re
+
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.core.mail import EmailMessage
@@ -236,6 +238,100 @@ class User(AbstractUser):
         if update_fields:
             self.save(update_fields=update_fields)
         return True
+
+    @property
+    def account_kind(self):
+        """The most privileged of the kinds an account linking policy chooses from"""
+        if self.is_superuser or self.is_staff:
+            return "superuser"
+        if self.is_manager:
+            return "manager"
+        if self.is_editor:
+            return "editor"
+        if self.advancedUser:
+            return "advanced"
+        return "regular"
+
+    @classmethod
+    def account_to_link(cls, policy, email, username, linked):
+        """The existing account a first login through an identity provider or LTI takes over, or None.
+
+        `policy` carries account_match_by, account_on_match and account_applies_to, and `linked`
+        holds the logins already made through the same source. Call it inside transaction.atomic()
+        and create the association there: the account stays locked until the commit, so a
+        concurrent first login waits and then finds it linked.
+        """
+        if policy.account_on_match != "link":
+            return None
+        if policy.account_match_by == "email" and email:
+            lookup = {"email__iexact": email}
+        elif policy.account_match_by == "username" and username:
+            lookup = {"username__iexact": username}
+        else:
+            return None
+
+        try:
+            user = cls.objects.select_for_update().get(**lookup)
+        except (cls.DoesNotExist, cls.MultipleObjectsReturned):
+            return None
+
+        if user.account_kind not in policy.account_applies_to:
+            return None
+        # the account already belongs to another person of this source
+        if linked.filter(user=user).exists():
+            return None
+        # a self-registered account holding somebody else's email or username is no way into their login
+        if user.has_usable_password():
+            if not email or not user.emailaddress_set.filter(email__iexact=email, verified=True).exists():
+                return None
+        return user
+
+
+ACCOUNT_KIND_CHOICES = [
+    ("regular", "Regular users"),
+    ("advanced", "Advanced users"),
+    ("editor", "Editors"),
+    ("manager", "Managers"),
+    ("superuser", "Superusers"),
+]
+ACCOUNT_MATCH_BY_CHOICES = [("none", "Don't match (no account linking)"), ("email", "Email"), ("username", "Username")]
+ACCOUNT_ON_MATCH_CHOICES = [("link", "Use the existing account"), ("create", "Create a new account")]
+
+
+def default_account_applies_to():
+    return ["regular"]
+
+
+CONFLICT_EMAIL_DOMAIN = "email-conflict.invalid"
+
+
+def unique_username(candidate):
+    """A username not already taken, suffixed with a counter if needed"""
+    if not User.objects.filter(username__iexact=candidate).exists():
+        return candidate
+    index = 2
+    while True:
+        suffixed = f"{candidate[:145]}-{index}"
+        if not User.objects.filter(username__iexact=suffixed).exists():
+            return suffixed
+        index += 1
+
+
+def conflict_email(username):
+    """A unique address on a reserved domain, for an account whose real email is taken"""
+    local = re.sub(r"[^a-z0-9._-]+", "-", username.lower()).strip("-.") or "user"
+    candidate = f"{local}@{CONFLICT_EMAIL_DOMAIN}"
+    index = 2
+    while User.objects.filter(email__iexact=candidate).exists():
+        candidate = f"{local}-{index}@{CONFLICT_EMAIL_DOMAIN}"
+        index += 1
+    return candidate
+
+
+def username_from_identity(raw):
+    """A username from an identity provider value, keeping only what the user URL pattern can reverse"""
+    sanitized = re.sub(r"[^\w.@-]", "_", raw, flags=re.ASCII)
+    return sanitized[:150] if sanitized else raw
 
 
 class Channel(models.Model):

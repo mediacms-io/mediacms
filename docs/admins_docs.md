@@ -1125,6 +1125,18 @@ USE_IDENTITY_PROVIDERS = True
 
 Visiting the admin, you will see the Identity Providers tab and you can add one.
 
+### Account linking
+
+Each identity provider has an **Account linking** section that decides a person's first login when MediaCMS already has an account for them:
+
+- **Account match by:** `Don't match` (default, a first login whose email or username is taken goes to the sign-up form, as before), `Email` or `Username` (for SAML, the value of the `uid` attribute)
+- **Account on match:** `Use the existing account` (default) or `Create a new account`
+- **Applies to:** the kinds of existing account a login may take over. Default is regular users only, so editor, manager and admin accounts are never taken over. Django staff accounts count as admin.
+
+Matching by username against accounts a Kaltura or Panopto migration created works best when that migration had **Match existing users by username** on: only then are their usernames made by the same rule, so a user id with spaces or other unusual characters ends up under the same name.
+
+Without an entry, the defaults apply. Only match on a value the provider controls: a login can take over any eligible account holding it, including accounts created through another provider or LTI. An account is only taken over when exactly one account holds the value, it is not linked to another login of the same provider, and either its email is verified or it has no password (it was created by SSO, LTI or a migration). When matching is on and no account is taken over, the login creates a new account with a free username, and if its email is already taken, a unique address on the reserved `email-conflict.invalid` domain, so signing in never stops at "email already exists". Logins that already have an account are not affected.
+
 ## 25. Custom urls
 To enable custom urls, set `ALLOW_CUSTOM_MEDIA_URLS = True` on settings.py or local_settings.py
 This will enable editing the URL of the media, while editing a media. If the URL is already taken you get a message you cannot update this.

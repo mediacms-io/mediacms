@@ -1,15 +1,27 @@
 import base64
 import logging
-import re
 
+from allauth.account.models import EmailAddress
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
-from allauth.socialaccount.models import SocialApp
+from allauth.socialaccount.models import SocialAccount, SocialApp
+from allauth.socialaccount.providers.base.constants import AuthProcess
 from allauth.socialaccount.signals import social_account_updated
 from django.core.files.base import ContentFile
+from django.db import transaction
 from django.dispatch import receiver
 
-from identity_providers.models import IdentityProviderUserLog
+from identity_providers.models import (
+    IdentityProviderAccountLinking,
+    IdentityProviderUserLog,
+)
 from rbac.models import RBACGroup, RBACMembership
+from users.models import (
+    CONFLICT_EMAIL_DOMAIN,
+    User,
+    conflict_email,
+    unique_username,
+    username_from_identity,
+)
 
 
 class SAMLAccountAdapter(DefaultSocialAccountAdapter):
@@ -17,16 +29,14 @@ class SAMLAccountAdapter(DefaultSocialAccountAdapter):
         return True
 
     def pre_social_login(self, request, sociallogin):
-        # data = sociallogin.data
-
+        # connect attaches the login to the signed-in user and redirect signs nobody in, so only a login may take over an account
+        if not sociallogin.is_existing and sociallogin.state.get("process") not in (AuthProcess.CONNECT, AuthProcess.REDIRECT):
+            link_or_prepare_account(request, sociallogin)
         return super().pre_social_login(request, sociallogin)
 
     def populate_user(self, request, sociallogin, data):
         user = sociallogin.user
-        raw_uid = sociallogin.account.uid or ""
-        # Match the user URL pattern in users/urls.py: only [\w@._-] is reverse-able.
-        sanitized = re.sub(r"[^\w.@-]", "_", raw_uid, flags=re.ASCII)
-        user.username = sanitized[:150] if sanitized else raw_uid
+        user.username = username_from_identity(sociallogin.account.uid or "")
         for item in ["name", "first_name", "last_name"]:
             if data.get(item):
                 setattr(user, item, data[item])
@@ -40,6 +50,36 @@ class SAMLAccountAdapter(DefaultSocialAccountAdapter):
         # Runs after new user is created
         perform_user_actions(user, sociallogin.account)
         return user
+
+
+def link_or_prepare_account(request, sociallogin):
+    """Decide a first login by the provider's account linking policy.
+
+    With "Don't match" (the default) nothing changes. Otherwise the login is connected to the
+    existing account the policy picks, or the new account it would create is given a free
+    username, and a reserved address when its email is taken, so signing up never stops at
+    "email already exists".
+    """
+    provider = sociallogin.account.provider
+    social_app = SocialApp.objects.filter(provider_id=provider).first() or SocialApp.objects.filter(provider=provider).first()
+    policy = getattr(social_app, "account_linking", None) or IdentityProviderAccountLinking()
+    if policy.account_match_by == "none":
+        return
+    new_user = sociallogin.user
+    email = next((address.email for address in sociallogin.email_addresses), "") or new_user.email
+    with transaction.atomic():
+        user = User.account_to_link(policy, email, new_user.username, SocialAccount.objects.filter(provider=provider))
+        if user is not None:
+            sociallogin.connect(request, user)
+    if user is not None:
+        # save_user does this for a new account; the social_account_updated signal only fires from the next login on
+        perform_user_actions(user, sociallogin.account, sociallogin.data)
+        return
+    if new_user.username and User.objects.filter(username__iexact=new_user.username).exists():
+        new_user.username = unique_username(new_user.username)
+    if email and User.objects.filter(email__iexact=email).exists():
+        new_user.email = conflict_email(new_user.username or "user")
+        sociallogin.email_addresses = [EmailAddress(email=new_user.email, verified=False, primary=True)]
 
 
 @receiver(social_account_updated)
@@ -58,6 +98,9 @@ def perform_user_actions(user, social_account, common_fields=None):
         # the user object too
         fields_to_update = []
         for item in ["name", "first_name", "last_name", "email"]:
+            if item == "email" and user.email.endswith(f"@{CONFLICT_EMAIL_DOMAIN}"):
+                # the address another account holds stays with it
+                continue
             if common_fields.get(item) and common_fields[item] != getattr(user, item):
                 setattr(user, item, common_fields[item])
                 fields_to_update.append(item)

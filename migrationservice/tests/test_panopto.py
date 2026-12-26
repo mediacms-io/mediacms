@@ -516,6 +516,20 @@ class TestPanoptoAccessMapping(TestCase):
         self.assertTrue(admin.is_superuser)
         self.assertFalse(lms.is_superuser)
 
+    def test_two_plain_panopto_users_sharing_an_email_get_separate_accounts_by_default(self):
+        self.provider.users["u6"] = {"id": "u6", "username": "MoodleTrial-Instance\\video", "email": "video@example.edu", "fullName": "Video", "roleName": "None"}
+        self.provider.users["u7"] = {"id": "u7", "username": "video", "email": "Video@example.edu", "fullName": "Video", "roleName": "None"}
+        first = import_panopto_user(self.service, self.provider, "u6")
+        second = import_panopto_user(self.service, self.provider, "u7")
+        self.assertNotEqual(first.id, second.id)
+        self.assertTrue(second.email.endswith("@email-conflict.invalid"))
+
+    def test_two_plain_panopto_users_sharing_an_email_share_one_account_when_merging(self):
+        service = make_service(merge_users_sharing_email=True)
+        self.provider.users["u6"] = {"id": "u6", "username": "MoodleTrial-Instance\\video", "email": "video@example.edu", "fullName": "Video", "roleName": "None"}
+        self.provider.users["u7"] = {"id": "u7", "username": "video", "email": "Video@example.edu", "fullName": "Video", "roleName": "None"}
+        self.assertEqual(import_panopto_user(service, self.provider, "u6").id, import_panopto_user(service, self.provider, "u7").id)
+
     def test_the_system_role_map_can_be_overridden(self):
         service = make_service(role_map=[{"id": "", "name": "Admin", "role": "manager"}])
         user = import_panopto_user(service, self.provider, "u4")
