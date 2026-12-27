@@ -211,6 +211,7 @@ translation_strings = {
     "Share with": "",
     "Shared by me": "",
     "Shared with me": "",
+    "SHOW LESS": "",
     "SHOW MORE": "",
     "Sign in": "",
     "Sign out": "",

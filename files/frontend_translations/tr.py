@@ -182,6 +182,7 @@ translation_strings = {
     "SAVE": "KAYDET",
     "SEARCH": "ARA",
     "SHARE": "PAYLAŞ",
+    "SHOW LESS": "",
     "SHOW MORE": "DAHA FAZLA GÖSTER",
     "SORT BY": "SIRALA",
     "SUBMIT": "GÖNDER",

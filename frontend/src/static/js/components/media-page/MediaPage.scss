@@ -1518,6 +1518,11 @@
             ul {
                 margin: 0;
             }
+
+            &.is-collapsed {
+                overflow: hidden;
+                max-height: 6em;
+            }
         }
     }
 

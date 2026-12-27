@@ -182,6 +182,7 @@ translation_strings = {
     "SAVE": "محفوظ کریں",
     "SEARCH": "تلاش کریں",
     "SHARE": "شیئر کریں",
+    "SHOW LESS": "",
     "SHOW MORE": "مزید دکھائیں",
     "SORT BY": "ترتیب دیں",
     "SUBMIT": "جمع کرائیں",

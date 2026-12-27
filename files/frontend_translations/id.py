@@ -182,6 +182,7 @@ translation_strings = {
     "SAVE": "SIMPAN",
     "SEARCH": "CARI",
     "SHARE": "BAGIKAN",
+    "SHOW LESS": "",
     "SHOW MORE": "TAMPILKAN LEBIH BANYAK",
     "SORT BY": "URUTKAN BERDASARKAN",
     "SUBMIT": "KIRIM",

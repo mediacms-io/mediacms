@@ -182,6 +182,7 @@ translation_strings = {
     "SAVE": "SHRANI",
     "SEARCH": "ISKANJE",
     "SHARE": "DELI",
+    "SHOW LESS": "",
     "SHOW MORE": "PRIKAŽI VEČ",
     "SORT BY": "RAZVRSTI PO",
     "SUBMIT": "POŠLJI",

@@ -182,6 +182,7 @@ translation_strings = {
     "SAVE": "GEM",
     "SEARCH": "SØG",
     "SHARE": "DEL",
+    "SHOW LESS": "",
     "SHOW MORE": "VIS MERE",
     "SORT BY": "SORTER EFTER",
     "SUBMIT": "INDSEND",

@@ -182,6 +182,7 @@ translation_strings = {
     "SAVE": "ΑΠΟΘΗΚΕΥΣΗ",
     "SEARCH": "ΑΝΑΖΗΤΗΣΗ",
     "SHARE": "ΚΟΙΝΟΠΟΙΗΣΗ",
+    "SHOW LESS": "",
     "SHOW MORE": "ΠΕΡΙΣΣΟΤΕΡΑ",
     "SORT BY": "ΤΑΞΙΝΟΜΗΣΗ",
     "SUBMIT": "ΥΠΟΒΟΛΗ",

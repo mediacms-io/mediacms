@@ -182,6 +182,7 @@ translation_strings = {
     "SAVE": "सहेजें",
     "SEARCH": "खोजें",
     "SHARE": "साझा करें",
+    "SHOW LESS": "",
     "SHOW MORE": "और दिखाएं",
     "SORT BY": "इसके अनुसार क्रमबद्ध करें",
     "SUBMIT": "प्रस्तुत करें",
