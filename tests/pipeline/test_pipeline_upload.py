@@ -91,7 +91,7 @@ class UploadSingleRequestTest(TestCase):
         self.assertTrue(response.json()["success"])
         media = media_from_response(response)
         self.assertEqual(media.user, self.user)
-        self.assertEqual(media.title, "pipeline_single.png")
+        self.assertEqual(media.title, "pipeline_single")
         self.assertEqual(media.media_type, "image")
         self.assertEqual(media.encoding_status, "success")
         with open(media.media_file.path, "rb") as handle:

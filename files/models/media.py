@@ -284,7 +284,7 @@ class Media(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.title:
-            self.title = self.media_file.path.split("/")[-1]
+            self.title = helpers.title_from_filename(self.media_file.path)
 
         strip_text_items = ["title", "description"]
         for item in strip_text_items:

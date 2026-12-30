@@ -126,6 +126,14 @@ def get_file_name(filename):
     return filename.split("/")[-1]
 
 
+def title_from_filename(filename):
+    basename = get_file_name(filename)
+    stem, _ext = os.path.splitext(basename)
+    if stem:
+        return stem
+    return basename
+
+
 def get_file_type(filename):
     if not os.path.exists(filename):
         return None
