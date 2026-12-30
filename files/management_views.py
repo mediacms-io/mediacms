@@ -1,3 +1,5 @@
+import logging
+
 from django.conf import settings
 from django.db.models import Q
 from drf_yasg import openapi as openapi
@@ -15,6 +17,8 @@ from .methods import is_mediacms_manager
 from .models import Category, Comment, Media
 from .permissions import IsMediacmsEditor
 from .serializers import CommentSerializer, MediaSerializer
+
+logger = logging.getLogger(__name__)
 
 
 class MediaList(APIView):
@@ -276,5 +280,11 @@ class UserList(APIView):
             users = User.objects.filter(username__in=tokens.split(","))
             if not request.user.is_superuser and users.filter(is_superuser=True).exists():
                 return Response({"detail": "You do not have permission to delete a superuser."}, status=status.HTTP_403_FORBIDDEN)
+            user_ids = sorted(users.values_list("id", flat=True))
             users.delete()
+            logger.info(
+                "Users deleted - user_ids=%s, deleted_by_user_id=%s",
+                user_ids,
+                request.user.id,
+            )
         return Response(status=status.HTTP_204_NO_CONTENT)

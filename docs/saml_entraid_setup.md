@@ -276,6 +276,17 @@ https://<MyMediaCMS.MyDomain.com>/saml/metadata/
 
 You can use the returned XML data from this URL to confirm that MediaCMS is configured appropriately as expected and is providing the correct information to the identity provider.
 
+#### Checking Logs for SAML Authentication Failures
+
+MediaCMS logs SAML login failures with the organization slug and the client IP. Those warnings are printed to the console (`docker logs`). Look for entries like:
+
+- `Error processing SAML ACS response: <errors>: <reason> - organization_slug=<slug>, ip=<ip>`
+- `Login failed (SAML) - authentication_cancelled, organization_slug=<slug>, ip=<ip>`
+- `Unable to finish login, SAML ACS session missing - organization_slug=<slug>, ip=<ip>`
+- `IdP initiated SSO rejected - organization_slug=<slug>, ip=<ip>`
+
+SAML user, role and group membership changes are logged at INFO and appear in the console (`docker logs`) when `LOGLEVEL=INFO`.
+
 ### Infinite Redirect Loop
 
 Another issue you might encounter is an **infinite redirect loop**. This can happen when global login is enforced and local user login is disabled.
