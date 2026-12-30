@@ -161,7 +161,8 @@ class MediaPublishForm(forms.ModelForm):
             if is_mediacms_editor(user):
                 pass
             else:
-                self.fields['category'].initial = self.instance.category.all()
+                if self.instance.pk:
+                    self.fields['category'].initial = self.instance.category.all()
 
                 non_rbac_categories = Category.objects.filter(is_rbac_category=False)
                 rbac_categories = user.get_rbac_categories_as_contributor()
