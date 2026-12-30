@@ -808,7 +808,7 @@ class Media(models.Model):
         ret = []
         for tag in self.tags.all():
             ret.append({"title": tag.title, "url": tag.get_absolute_url()})
-        return ret
+        return sorted(ret, key=lambda x: x['title'].lower())
 
     @property
     def original_media_url(self):
@@ -1184,13 +1184,28 @@ def media_access_links_changed(sender, action, **kwargs):
 
 
 @receiver(m2m_changed, sender=Media.category.through)
-def media_m2m(sender, instance, **kwargs):
-    if instance.category.all():
-        for category in instance.category.all():
+def media_m2m(sender, instance, action, model, pk_set, **kwargs):
+    if action == "pre_clear":
+        instance._cleared_categories = list(model.objects.filter(media=instance))
+    elif action in ("post_add", "post_remove"):
+        for category in model.objects.filter(pk__in=pk_set):
             category.update_category_media()
-    if instance.tags.all():
-        for tag in instance.tags.all():
-            tag.update_tag_media()
+    elif action == "post_clear":
+        for category in instance._cleared_categories:
+            category.update_category_media()
+    if action in ("post_add", "post_remove", "post_clear"):
+        instance.update_search_vector()
 
-    if kwargs.get("action") in ("post_add", "post_remove", "post_clear"):
+
+@receiver(m2m_changed, sender=Media.tags.through)
+def media_tags_m2m(sender, instance, action, model, pk_set, **kwargs):
+    if action == "pre_clear":
+        instance._cleared_tags = list(model.objects.filter(media=instance))
+    elif action in ("post_add", "post_remove"):
+        for tag in model.objects.filter(pk__in=pk_set):
+            tag.update_tag_media()
+    elif action == "post_clear":
+        for tag in instance._cleared_tags:
+            tag.update_tag_media()
+    if action in ("post_add", "post_remove", "post_clear"):
         instance.update_search_vector()
