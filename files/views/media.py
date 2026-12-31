@@ -41,12 +41,14 @@ from ..models import (
     Comment,
     EmbedMediaCourse,
     EncodeProfile,
+    Encoding,
     Media,
     MediaPermission,
     Playlist,
     PlaylistMedia,
     Tag,
 )
+from ..models.utils import PREVIEW_PROFILE_NAME
 from ..serializers import MediaSearchSerializer, MediaSerializer, SingleMediaSerializer
 from ..stop_words import STOP_WORDS
 from ..tasks import save_user_action
@@ -1270,6 +1272,16 @@ class MediaSearch(APIView):
                 pagination_class = api_settings.DEFAULT_PAGINATION_CLASS
             paginator = pagination_class()
             page = paginator.paginate_queryset(media, request)
+            missing_preview = [item for item in page if not item.preview_file_path]
+            if missing_preview:
+                prefetch_related_objects(
+                    missing_preview,
+                    Prefetch(
+                        "encodings",
+                        queryset=Encoding.objects.filter(profile__name=PREVIEW_PROFILE_NAME).order_by("pk"),
+                        to_attr="preview_encodings",
+                    ),
+                )
             serializer = MediaSearchSerializer(page, many=True, context={"request": request})
             return paginator.get_paginated_response(serializer.data)
 
