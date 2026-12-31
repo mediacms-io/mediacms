@@ -924,7 +924,10 @@ class Media(models.Model):
 
         # get preview_file out of the encodings, since some times preview_file_path
         # is empty but there is the gif encoding!
-        preview_media = self.encodings.filter(profile__name=PREVIEW_PROFILE_NAME).first()
+        if hasattr(self, "preview_encodings"):
+            preview_media = self.preview_encodings[0] if self.preview_encodings else None
+        else:
+            preview_media = self.encodings.filter(profile__name=PREVIEW_PROFILE_NAME).first()
         if preview_media and preview_media.media_file:
             return helpers.url_from_path(preview_media.media_file.path)
         return None
