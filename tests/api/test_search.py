@@ -1,10 +1,11 @@
 from django.core.files import File
 from django.db import connection
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 
 from files.models import Category, Media, Tag
 from files.tests import create_account
+from rbac.models import RBACGroup, RBACMembership
 
 
 class TestSearch(TestCase):
@@ -85,27 +86,75 @@ class TestSearch(TestCase):
     def _category_queries(captured):
         return len([q for q in captured.captured_queries if "files_category" in q["sql"]])
 
-    def test_search_by_category_query_count_does_not_grow_with_results(self):
-        """Categories of the results are loaded once, not once per media"""
+    def _add_rbac_category(self):
+        """Put media1 and media2 in an RBAC category, and return it with a member of its group"""
         rbac_category = Category.objects.create(title="Restricted", user=self.user, is_rbac_category=True)
         self.media1.category.add(rbac_category)
         self.media2.category.add(rbac_category)
-        self.client.login(username=self.user.username, password=self.password)
-        url = f'/api/v1/search?c={self.category.uid}'
+        group = RBACGroup.objects.create(name="Staff")
+        group.categories.add(rbac_category)
+        member = create_account(password=self.password)
+        RBACMembership.objects.create(user=member, rbac_group=group)
+        return rbac_category, member
 
-        with CaptureQueriesContext(connection) as before:
-            response = self.client.get(url)
-        self.assertEqual(len(response.data['results']), 2)
+    def _categories_by_title(self, user=None, query=None):
+        client = Client()
+        if user:
+            client.login(username=user.username, password=self.password)
+        response = client.get(f'/api/v1/search?{query or f"c={self.category.uid}"}')
+        return {item['title']: {cat['title'] for cat in item['categories_info']} for item in response.data['results']}
+
+    def test_search_by_category_query_count_does_not_grow_with_results(self):
+        """Categories of the results are loaded once, not once per media"""
+        rbac_category, member = self._add_rbac_category()
+        url = f'/api/v1/search?c={self.category.uid}'
+        clients = {"anonymous": Client(), "owner": Client(), "member": Client()}
+        clients["owner"].login(username=self.user.username, password=self.password)
+        clients["member"].login(username=member.username, password=self.password)
+
+        before = {}
+        for viewer, client in clients.items():
+            with CaptureQueriesContext(connection) as captured:
+                response = client.get(url)
+            self.assertEqual(len(response.data['results']), 2)
+            before[viewer] = self._category_queries(captured)
 
         for i in range(5):
             with open('fixtures/test_image2.jpg', "rb") as f:
                 media = Media.objects.create(title=f"Extra {i}", user=self.user, media_file=File(f))
             media.category.add(self.category, rbac_category)
 
-        with CaptureQueriesContext(connection) as after:
-            response = self.client.get(url)
-        self.assertEqual(len(response.data['results']), 7)
-        self.assertEqual(self._category_queries(after), self._category_queries(before))
+        for viewer, client in clients.items():
+            with self.subTest(viewer=viewer):
+                with CaptureQueriesContext(connection) as captured:
+                    response = client.get(url)
+                self.assertEqual(len(response.data['results']), 7)
+                self.assertEqual(self._category_queries(captured), before[viewer])
+
+    @override_settings(USE_RBAC=True)
+    def test_categories_info_shows_rbac_category_only_to_members(self):
+        rbac_category, member = self._add_rbac_category()
+        non_member = create_account(password=self.password)
+        normal = {self.category.title}
+
+        for viewer, user, expected in [
+            ("anonymous", None, normal),
+            ("non-member", non_member, normal),
+            ("owner who is not a member", self.user, normal),
+            ("member", member, normal | {rbac_category.title}),
+        ]:
+            with self.subTest(viewer=viewer):
+                self.assertEqual(self._categories_by_title(user), {self.media1.title: expected, self.media2.title: expected})
+
+    def test_categories_info_lists_each_media_own_categories(self):
+        other = Category.objects.exclude(pk=self.category.pk).first()
+        self.media2.category.add(other)
+
+        self.assertEqual(
+            self._categories_by_title(),
+            {self.media1.title: {self.category.title}, self.media2.title: {self.category.title, other.title}},
+        )
+        self.assertEqual(self._categories_by_title(query="q=javascript"), {self.media3.title: set()})
 
     def test_search_by_category_legacy_title_link(self):
         """Old ?c=<title> links keep working"""
