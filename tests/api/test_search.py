@@ -135,12 +135,14 @@ class TestSearch(TestCase):
     def test_categories_info_shows_rbac_category_only_to_members(self):
         rbac_category, member = self._add_rbac_category()
         non_member = create_account(password=self.password)
+        editor = create_account(password=self.password, is_editor=True)
         normal = {self.category.title}
 
         for viewer, user, expected in [
             ("anonymous", None, normal),
             ("non-member", non_member, normal),
             ("owner who is not a member", self.user, normal),
+            ("editor who is not a member", editor, normal),
             ("member", member, normal | {rbac_category.title}),
         ]:
             with self.subTest(viewer=viewer):
